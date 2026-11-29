@@ -1,47 +1,171 @@
-# Milestone 4 code tour
+# Code tour
 
-AI source review of the November 23 working copy. ✔ means the cited code supports the claim. ✘ flags an earlier explanation that needed correction. Live Google sign-in, deployed database permissions, and the student's independent review are separate checks.
+## [README.md](../app/README.md)
 
-## From a click to a query
+| Item | Claim | ✔ or ✘ | Corrections |
+|---|---|---|---|
+| Purpose | Explains how to set up, run and test the app. |
+| (a) Database connection | N/A |
+| (b) Queries | N/A |
+| (c) Secrets | N/A |
+| (d) Error handling | N/A |
 
-✔ [streamlit_app.py](../app/streamlit_app.py) renders Discover, Explore, and the owner's notebook (lines 355, 408, 313, with view selection in `main` starting at 451). [library_access.py](../app/library_access.py) checks the owner identity (17–26), opens database connections (30–54), reads notes (57–67), and saves entries (75–99).
+## [google.example.toml](../app/google.example.toml)
 
-| Verified operation | SQL definition | Where it runs |
-|---|---|---|
-| ✔ Check the database identity on every new application connection | `library_access.py` 49 selects both the current role and session login. | Line 49 executes it immediately after opening the connection at 44. Lines 50–51 require both names to match. |
-| ✔ Show the last successful discovery | `streamlit_app.py` 92–97 takes the latest finish time for a matching non-dry run. | The banner supplies success, discovery mode, and completed outcome at 148–150. Line 108 executes the query on a cache miss. |
-| ✔ Count public papers, papers published in the date window, and papers missing an interest score | `streamlit_app.py` 46–54 | Line 490 requests all three counts together. Line 108 executes the query on a cache miss. |
-| ✔ Populate Explore's topic selector | `streamlit_app.py` 56–67 combines source topics and AI categories and counts distinct papers per topic. | Line 358 requests the options. Line 108 executes the query on a cache miss. |
-| ✔ Find papers for Discover and Explore | `streamlit_app.py` 69–88 defines one shared query. Lines 118–127 bind the search, filters, limit, and offset. | Discover requests up to five scored papers in 30 calendar days at 411. Explore passes its filter and page values at 389–392. Both reach 127, then 108 on a cache miss. |
-| ✔ Read private notebook entries | `library_access.py` 59–67 joins notes to papers. A supplied work ID limits results to that paper. | `streamlit_app.py` 328 calls the reader. `library_access.py` 58 requests the private connection and 59 executes the SELECT directly. |
-| ✔ Save a note, quotation, reference, or progress entry | `library_access.py` 86–91 inserts into `reading_notes` using bound values. | `streamlit_app.py` 299–300 calls the saver. `library_access.py` 85 requests the private connection and 86 executes the INSERT. The save path contains no assessment update. |
-| ✔ Check a repeated save | `library_access.py` 92–99 looks up the existing submission by its unique import key when the INSERT returned no row. | Line 93 executes the SELECT only on that branch. A matching entry completes the retry. A missing or different entry raises `EarlierSave` at 98. |
+| Item | Claim | ✔ or ✘ | Corrections |
+|---|---|---|---|
+| Purpose | Shows how to configure Google sign-in using placeholder values. |  
+| (a) Database connection | N/A |
+| (b) Queries | N/A |  
+| (c) Secrets | N/A |  
+| (d) Error handling | N/A |  
 
-✔ The shared public-library definition at `streamlit_app.py` 29–44 selects eligible works and their latest AI assessments. It forms part of the counts, topics, and papers queries. The cache decorator at 104 uses the 900-second TTL at 23. On a cache hit, the function body at 107–108 is skipped.
+## [library_access.py](../app/library_access.py)
 
-## Connections, secrets, and error handling
+| Item | Claim | ✔ or ✘ | Corrections |
+|---|---|---|---|
+| Purpose | Connects to the database and reads or saves the owner’s reading activity. |  
+| (a) Database connection | Line 53 opens the database connection. | ✔ |  |
+| (b) Queries | 58 — Reads the current database role and login name. | ✔ |  |
+|  | 68 — Lists notes with their paper details, optionally for one paper. | ✔ | Starts at line 68 |
+|  | 95 — Adds a note unless the same submission key already exists. | ✔ |  |
+|  | 102 — Reads the earlier note to check a repeated submission. | ✔ |  |
+|  | 117 — Lists the owner’s assessments with their paper details. | ✔ |  |
+|  | 125 — Removes a paper from favorites. | ✔ |  |
+|  | 131 — Marks a paper as a favorite. | ✔ |  |
+|  | 140 — Sets or clears a paper’s saved-for-later flag. | ✔ | 'come_back_to_it' more specifically |
+|  | 152 — Saves the owner’s rating, reason, reading status and list choices. | ✔ | starts at 152 |
+|  | 164 — Edits, marks deleted, or restores a note if its version still matches. | ✔ |  |
+|  | 174 — Lists earlier versions of a note, newest first. | ✔ |  |
+|  | 180 — Lists related papers whose connection has not been rejected. | ✔ |  |
+|  | 192 — Collects rated papers, rating reasons and undeleted notes for recommendations. | ✔ |  |
+|  | 197 — Saves or replaces the recommendation feedback. | ✔ |  |
+|  | 200 — Reads the saved recommendation feedback. | ✔ |  |
+| (c) Secrets | 19 — Reads the configured owner’s Google ID. | ✔ |  |
+|  | 47 — Reads the public or notebook database URL selected at lines 43–45. | ✔ | with the updated roles library_notebook for owner and library_web_reader for public |
+| (d) Error handling | 21–30 — Explains why a Google session cannot access the notebook. | ✔ |  |
+|  | 41–42 — Blocks a private connection if the owner is not signed in. | ✔ |  |
+|  | 48–52, 59–60 — Rejects a missing database URL or an unexpected database user. | ✔ | LibraryUnavailable error |
+|  | 62–63 — Turns database errors into a message the app can display. | ✔ | temporarily unavailable |
+|  | 90–93 — Rejects an empty note or invalid reading progress. | ✔ |  |
+|  | 101–108 — Reports a conflict if a repeated submission differs from the earlier note. | ✔ |  |
+|  | 147–150 — Rejects an invalid rating or reading status. | ✔ |  |
+|  | 168–169 — Reports an edit conflict if the note could not be updated. | ✔ |  |
 
-| File and responsibility | Verified locations |
-|---|---|
-| ✔ `streamlit_app.py` loads local settings and requests public connections. | Line 452 loads `app/.env` while preserving existing environment values. Lines 112–115 read `APP_DATABASE_URL`, raise a friendly error if missing, and hash the URL for the cache key. Lines 100–101 and 107 delegate connection creation. |
-| ✔ `library_access.py` chooses credentials and opens the connection. | Lines 31–38 select `NOTEBOOK_DATABASE_URL` for an authorized notebook request or `APP_DATABASE_URL` for public reads. Lines 39–43 reject missing settings or an unexpected username. `psycopg.connect` is at **44**. Line 48 sets public transactions to read-only. Lines 53–54 translate driver errors into a user-safe message. |
-| ✔ Google verifies identity and the app decides who may use the notebook. | `streamlit_app.py` 259–273 initiates login at 262, handles login errors at 263–264, checks the owner setting during setup at 268, and invokes logout at 273. Streamlit's secret-file locations are configured in `.streamlit/config.toml` 1–2. `library_access.py` 18–26 reads the configured owner ID and checks login state, Google issuer, subject ID, and expiry. Lines 31–33 enforce that check before opening a private connection. |
-| ✔ The public screens distinguish stale data, unavailable data, and empty searches. | `streamlit_app.py` 130–143 checks missing, invalid, future, and overdue timestamps. Lines 152–155 show a warning if the history query fails. Lines 384–398 handle incomplete dates, an out-of-range page, and zero matches. Lines 412–417 explain an empty shortlist. Lines 500–503 handle expected and unexpected public-view errors. Link parsing handles invalid values at 163–182. |
-| ✔ The notebook validates input and reports unsuccessful saves. | `library_access.py` 80–84 rejects an empty entry or invalid progress. `streamlit_app.py` 301–305 handles conflicting retries and safe save errors. Lines 306–310 reset the form after success. Line 330 explains an empty notebook. Lines 483–486 handle errors loading the private view. |
+## [owner_workspace.py](../app/owner_workspace.py)
 
-## Tests and supporting files
+| Item | Claim | ✔ or ✘ | Corrections |
+|---|---|---|---|
+| Purpose | Displays article details and lets the owner manage notes and reading choices. |  
+| (a) Database connection | N/A | 
+| (b) Queries | 91 — Requests one article by ID. The query runs at `streamlit_app.py` line 126 on a cache miss. | ✔ |  |
+|  | 18 — Sets the saved-for-later flag through `library_access.py` line 140. | ✔ |  |
+|  | 39 — Saves a reading assessment through `library_access.py` line 152. | ✔ |  |
+|  | 52, 59, 80 — Edit, delete or restore a note through `library_access.py` line 164. | ✔ |  |
+|  | 54 — Reads note history through `library_access.py` line 174. | ✔ |  |
+|  | 98, 162 — Read assessments through `library_access.py` line 117. | ✔ |  |
+|  | 126, 161 — Read notes for one paper or the whole notebook through `library_access.py` line 68. | ✔ |  |
+|  | 134 — Reads related papers through `library_access.py` line 180. | ✔ |  |
+|  | 220 — Removes a favorite through `library_access.py` line 125. | ✔ |  |
+| (c) Secrets | N/A |  
+| (d) Error handling | 19–21 — Handles a failed saved-for-later change. | ✔ |  |
+|  | 92–94 — Shows a message when the article is unavailable. | ✔ |  |
 
-| App file | Verified purpose and locations |
-|---|---|
-| ✔ [test_streamlit_app.py](../app/test_streamlit_app.py) | Offline checks cover freshness (31–60), parameter binding, connection identity and errors (62–97), caching (99–123), and public screens (139 onward). The connection tests substitute credentials and mock the connector at 74–95. The count queries at 108–112 and 122 use a mocked connection or simulated failure. Lines 140–157 replace public query results for UI tests. Failure assertions include 91–97 and 214 onward. |
-| ✔ [test_notebook.py](../app/test_notebook.py) | Lines 19–46 simulate owner identities, credential settings, and denied private operations. Lines 48–74 exercise repeated saves, conflicting contents, and invalid input with database operations mocked. Lines 93–97 replace identity, reads, and saves for the UI test. Lines 107–115 exercise a failed save and retry. These tests use simulated credentials and connections. |
-| ✔ [test_notebook_database.py](../app/test_notebook_database.py) | Line 14 checks the opt-in flag. Line 18 loads website settings. Lines 25 and 36 request connections through the production helper. Line 29 executes the counts query. The two private SELECT probes and the INSERT probe at 30–32, and the UPDATE and DELETE probes at 37–38, all execute at **22** under the expected permission error at **21**. Lines 39 and 51 execute the work-ID and note-ID lookups. Lines 49–53 exercise the production insert, retry lookup, and note reader on the same connection. Line 35 substitutes a successful owner check and line 36 requests rollback of the test transaction. |
-| ✔ [google.example.toml](../app/google.example.toml) | Lines 1–7 provide a Google login configuration template with placeholder credentials. It contains no executable connection, query, secret read, or error handler. |
-| ✔ [README.md](../app/README.md) | Lines 11–29 describe the views, cache, and notebook. Setup begins at 31 and verification at 42. These are instructions. The file executes no connections, queries, secret reads, or error handlers. |
-| ✔ `app/.env` | Local, Git-ignored settings file. Its runtime read is at `streamlit_app.py` 452 and its integration-test read at `test_notebook_database.py` 18. The file executes no code. Credential values were excluded from this review. |
+## [privacy.md](../app/privacy.md)
 
-## Correction found during review
+| Item | Claim | ✔ or ✘ | Corrections |
+|---|---|---|---|
+| Purpose | Explains the app’s privacy practices. | ✔ | This was needed for the google authentication sign in |
+| (a) Database connection | N/A |  
+| (b) Queries | N/A |  
+| (c) Secrets | N/A | 
+| (d) Error handling | N/A |  
 
-✘ **Earlier description:** the current website connects only as `app_reader` and never writes.
+## [streamlit_app.py](../app/streamlit_app.py)
 
-✔ **Corrected:** public browsing expects `library_web_reader`. An owner-authorized notebook request expects `library_notebook`. Both use the connection call in `library_access.py` 44, with role selection at 31–38 and verification at 49–51. The notebook writes at 86. Google sign-in itself starts at `streamlit_app.py` 262 and does not open a database connection.
+| Item | Claim | ✔ or ✘ | Corrections |
+|---|---|---|---|
+| Purpose | Displays the research library and handles browsing, sign-in and navigation. | 
+| (a) Database connection | Lines 125 and 315 request public connections through line 119. `library_access.py` line 53 opens them. | ✔ |  |
+| (b) Queries | 126 — Counts public papers, papers in the date range and papers without an AI rating (`STATS_SQL`, line 56). | ✔ | return conn.execute(statement, parameters).fetchall()... "statement" returns the query, 56 has the STATS_SQL query |
+|  | 126 — Lists topics and counts their papers (`TOPICS_SQL`, line 66). | ✔ | 126 "statement", verified SQL line too|
+|  | 126 — Finds one public article by ID (`ARTICLE_SQL`, line 86). |  ✔ | 126 "statement", verified SQL line too |
+|  | 126 — Finds papers matching the search and filters, one page at a time (`PAPERS_SQL`, line 94). |  ✔ | 126 "statement", verified SQL line too |
+|  | 126 — Finds when the latest successful live discovery finished (`FRESHNESS_SQL`, line 110). |  ✔ | 126 "statement", verified SQL line too |
+|  | 316 — Reads up to five favorites in display order. | ✔ |  |
+|  | 253, 255 — Remove or add a favorite through `library_access.py` lines 125 and 131, respectively. | ✔ |  |
+|  | 260 — Saves a note through `library_access.py` line 95. A repeated submission triggers the lookup at line 102 there. | ✔ |  |
+|  | 345, 413 — Read saved recommendation feedback through `library_access.py` line 200. Line 413 also refreshes it through lines 192 and 197 there. | ✔ |  |
+|  | 365 — Reads owner assessments through `library_access.py` line 117. | ✔ |  |
+|  | 369 — Reads notebook entries through `library_access.py` line 68. | ✔ |  |
+| (c) Secrets | 130 — Reads the public database URL. | ✔ |  |
+|  | 223 — Checks the configured owner’s Google ID. | ✔ |  |
+|  | 567 — Loads local settings if available. | ✔ |  |
+| (d) Error handling | 131–132 — Reports a missing public database URL. | ✔ |  |
+|  | 150–160 — Warns about missing, unreliable or overdue update times. | ✔ |  |
+|  | 170–173 — Shows a warning if update history cannot be read. | ✔ |  |
+|  | 183–200 — Checks external links and handles invalid addresses. | ✔ |  |
+|  | 215–219 — Handles missing sign-in software or a failed Google sign-in. | ✔ |  |
+|  | 221–225 — Explains owner access or setup problems. | ✔ |  |
+|  | 262–266 — Reports a conflicting note submission or a failed save. | ✔ |  |
+|  | 519–521 — Prompts for the end of an incomplete date range. | ✔ |  |
+|  | 528–533 — Resets an empty later page or explains that no papers match. | ✔ |  |
+|  | 616–619 — Displays errors when loading an article or owner page. | ✔ |  |
+|  | 635–638 — Displays errors when loading a research view. | ✔ |  |
+
+## [test_notebook.py](../app/test_notebook.py)
+
+| Item | Claim | ✔ or ✘ | Corrections |
+|---|---|---|---|
+| Purpose | Tests owner access, notebook saves, retries and favorites using simulated data. |  
+| (a) Database connection | N/A |  
+| (b) Queries | N/A |  
+| (c) Secrets | N/A |  
+| (d) Error handling | 39–42, 58–60 — Check that unauthorized access and incorrect database roles are rejected. | ✔ |  |
+|  | 75–76, 87–88 — Check that conflicting submissions and empty notes raise errors. | ✔ |  |
+|  | 125–129 — Simulate a failed save and check that the page shows an error. | ✔ |  |
+
+## [test_notebook_database.py](../app/test_notebook_database.py)
+
+| Item | Claim | ✔ or ✘ | Corrections |
+|---|---|---|---|
+| Purpose | Tests what the public and notebook accounts can do in a configured database. |  
+| (a) Database connection | 25, 36 — Request public and notebook connections. `library_access.py` line 53 opens each one. | ✔ |  |
+| (b) Queries | 29 — Counts public papers, recent papers and papers awaiting assessment. | ✔ |  |
+|  | 22 — Tries to read private notes using the statement from line 30. | ✔ |  |
+|  | 22 — Tries to read private assessment details using the statement from line 31. | ✔ |  |
+|  | 22 — Tests permission to insert notes using the statement from line 32. | ✔ |  |
+|  | 22 — Tests permission to update ratings using the statement from line 37. | ✔ |  |
+|  | 22 — Tests permission to delete notes using the statement from line 38. | ✔ |  |
+|  | 39 — Finds the first paper ID for the test. | ✔ |  |
+|  | 50 — Calls the note saver twice. `library_access.py` line 95 tries the insert each time and line 102 checks the retry. | ✔ |  |
+|  | 51 — Finds the test note’s ID by its submission key. | ✔ |  |
+|  | 53 — Reads the paper’s notes through `library_access.py` line 68. | ✔ |  |
+| (c) Secrets | 18 — Loads local settings if available. | ✔ |  |
+| (d) Error handling | 21–22 — Checks that each restricted query raises a permission error. | ✔ |  |
+|  | 40 — Stops the test if there is no paper to use. | ✔ |  |
+
+## [test_owner_changes.py](../app/test_owner_changes.py)
+
+| Item | Claim | ✔ or ✘ | Corrections |
+|---|---|---|---|
+| Purpose | Tests recommendation ranking, rating checks and conflicting note edits with simulated data. |  
+| (a) Database connection | N/A |  
+| (b) Queries | N/A |  
+| (c) Secrets | N/A |  
+| (d) Error handling | 25–26 — Check that invalid ratings raise an error. | ✔ |  |
+|  | 37–38 — Check that an outdated note edit raises an error. | ✔ |  |
+
+## [test_streamlit_app.py](../app/test_streamlit_app.py)
+
+| Item | Claim | ✔ or ✘ | Corrections |
+|---|---|---|---|
+| Purpose | Tests the public screens, search, favorites, update warnings and database access using simulated results. | 
+| (a) Database connection | N/A |  
+| (b) Queries | N/A |  
+| (c) Secrets | N/A |  
+| (d) Error handling | 100–103 — Check that an unexpected database user is rejected. | ✔ |  |
+|  | 117–121 — Check that a connection failure hides sensitive details. | ✔ |  |
+|  | 142–147 — Check that the app retries a failed connection. | ✔ |  |
+|  | 284–290 — Check warnings for old or missing update history. | ✔ |  |
+|  | 333–341 — Check what the page displays after a query fails. | ✔ |  |
