@@ -491,14 +491,12 @@ def public_explore_view():
             "Search papers", placeholder="Search titles, abstracts, and AI summaries",
             max_chars=200, key="public_explore_search", on_change=reset_public_page,
         ).strip()
-        category = None
-        if access.owner_signed_in():
-            category = st.selectbox(
-                "Main category", [None, "Learning", "Work", "Information", "Society", "Technology", "Discovery"],
-                format_func=lambda value: value or "All categories",
-                key="public_explore_category", on_change=reset_public_page,
-                help="Filter by a broad category assigned in the AI assessment.",
-            )
+        category = st.selectbox(
+            "Main category", [None, "Learning", "Work", "Information", "Society", "Technology", "Discovery"],
+            format_func=lambda value: value or "All categories",
+            key="public_explore_category", on_change=reset_public_page,
+            help="Filter by a broad category assigned in the AI assessment.",
+        )
         topic_column, score_column = st.columns(2)
         with topic_column:
             topic = st.selectbox(
@@ -538,20 +536,6 @@ def public_explore_view():
     total_pages = (total + PAGE_SIZE - 1) // PAGE_SIZE
     if total_pages > 1:
         st.number_input("Page", min_value=1, max_value=total_pages, step=1, key="public_explore_page")
-    for paper in papers:
-        public_article_card(paper)
-
-
-def public_discover_view(today):
-    st.header("Worth reading next")
-    st.caption("Up to five recommendations · Published in the last 30 days · Tailored to Kara's interests")
-    papers = fetch_papers(start=today - timedelta(days=29), end=today, minimum=1, limit=5)
-    if not papers:
-        st.info(
-            "There are no assessed recommendations from the last 30 days yet. "
-            "Explore includes older papers and new arrivals awaiting assessment."
-        )
-        return
     for paper in papers:
         public_article_card(paper)
 
@@ -646,10 +630,8 @@ def main():
             public_explore_view()
         elif view == "Kara's favorite reads":
             favorite_reads()
-        elif owner:
-            discover_view(today)
         else:
-            public_discover_view(today)
+            discover_view(today)
     except LibraryUnavailable as error:
         st.error(str(error))
     except Exception:

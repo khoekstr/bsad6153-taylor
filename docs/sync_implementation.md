@@ -1,6 +1,6 @@
 # Part B: bounded, transactional sync
 
-Implemented November 11, 2026; revised to discovery-only at the user's direction. Entry point: `ingest/sync.py`.
+Updated November 29, 2026 to refresh existing OpenAlex search hits. Entry point: `ingest/sync.py`.
 
 ## Run
 
@@ -19,14 +19,13 @@ and progress. Identity sequences can still advance, leaving harmless ID gaps.
 The second command commits. Neither command schedules future runs or invokes AI.
 The initial 500-record fetch/load commands remain available unchanged in purpose.
 
-## Discovery only; existing articles are left alone
+## Discovery and source metadata updates
 
-The normal command searches for new papers and adds at most five per UTC day.
-It never requests a batch of existing IDs, compares their metadata, refreshes
-abstracts, or rewrites their authorships. Existing search hits are skipped by ID
-before validation. Local IDs, DOI values, and titles are read only to avoid
-adding duplicates. The insertion path uses ON CONFLICT DO NOTHING as an extra
-guard against changing a record another importer inserted concurrently.
+Each successful run adds up to five new papers. When a result has a stored
+OpenAlex ID, the sync compares the source fields, abstract and author credits
+and saves substantive changes on the same work ID. These updates do not use
+new-paper slots. Changed abstracts are flagged for reassessment. Personal
+notes, ratings, favorites and manually maintained references are preserved.
 
 The database's `sync_state` row holds the last successful discovery start time,
 completed UTC day, discovery cursors, preference hash, added IDs and latest counts.
@@ -38,13 +37,12 @@ OpenAlex restricts source-created/updated-date filters to paid sync plans.
 Free discovery examines recent results and resumes older candidate pages, so
 older publications remain eligible without claiming complete newly-indexed
 coverage. Optional paid mode uses an inclusive source-update filter to discover
-new-to-library candidates; it still skips every existing ID. The any-category
-fallback may search all dates. Only chosen new papers are ingested; this is a
-curated selection, not an exhaustive mirror of OpenAlex.
+new candidates and changes to existing records within the searched pages.
+Papers outside those pages can be refreshed explicitly by ID.
 
 ## Rare, explicit maintenance
 
-Refreshing an existing article requires both its exact OpenAlex ID and a reason:
+Refreshing one specific article on demand requires both its exact OpenAlex ID and a reason:
 
 ```powershell
 python ingest/sync.py --refresh-id https://openalex.org/W123 --reason "Check a reported source correction" --dry-run
@@ -58,11 +56,6 @@ stored article untouched. The reason is saved in a separate refresh:<ID> state
 row and local summary; it is not sent to OpenAlex. Maintenance does not consume
 or advance the daily discovery allowance/watermark.
 
-The upsert path remains available for this explicitly requested maintenance and
-Part B's source-change demonstration. Daily runs intentionally do not propagate
-changes to old records; this is the user's chosen departure from continuously
-mirroring source updates and should be described in the assignment submission.
-
 Sources checked November 11, 2026:
 - [OpenAlex filtering](https://help.openalex.org/api/filtering/)
 - [Cursor paging](https://help.openalex.org/api/paging/)
@@ -71,18 +64,18 @@ Sources checked November 11, 2026:
 ## Data ownership and transactions
 
 New OpenAlex candidates -> shared `load.prepare_record` validation -> works insert
-by openalex_id -> author-credit inserts -> sync_state. Explicit maintenance alone
+by openalex_id -> author-credit inserts -> sync_state. Both scheduled discovery and targeted maintenance
 uses works upserts and author-credit reconciliation.
 Abstract word positions become text. Incomplete author credits are omitted with
 a warning and retained in raw metadata. Author ordering is source order.
 
-For explicit maintenance, `ON CONFLICT ... DO UPDATE ... WHERE ... IS DISTINCT FROM` avoids firing update
+For existing OpenAlex works, `ON CONFLICT ... DO UPDATE ... WHERE ... IS DISTINCT FROM` avoids firing update
 triggers on identical values. Comparison includes source fields and raw metadata,
 except transport-only updated_date and search relevance_score. The old raw
 updated_date remains if that is the only difference. Real changes stamp
 last_updated_at; the existing trigger preserves first_seen_at.
 
-During explicit maintenance only, changed author positions are temporarily
+When authorship changes, changed author positions are temporarily
 cleared to avoid unique-order conflicts and obsolete source credits are removed.
 Notes, user ratings, uploads, AI assessments, and connections are preserved.
 Changed abstracts are listed in the targeted maintenance result for reassessment;
@@ -124,9 +117,9 @@ INSERT and DELETE both returned permission denied (SQLSTATE 42501).
 
 ## Verification of the revised policy
 
-Regression tests supply an existing paper with changed and malformed source
-metadata alongside a new paper. Expected: one insert, zero updates, identical
-stored old record/authorships/timestamps, and no API request by existing ID.
+Regression tests cover an existing article returned twice alongside a new paper.
+Expected: one update, one addition, a stable work ID, refreshed credits, and
+an assessment-stale marker for the changed abstract.
 A separate test checks that deliberate maintenance requires a reason and an
 existing ID, requests only that ID, and leaves discovery progress untouched.
 No live source refresh or library mutation is needed for these tests.

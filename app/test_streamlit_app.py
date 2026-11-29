@@ -196,7 +196,29 @@ class PublicViewTests(unittest.TestCase):
         self.assertFalse(any("Original abstract" in item.value for item in app.markdown))
         self.assertTrue(app.success)
         self.assertEqual(app.radio(key="public_view").options, ["Discover", "Explore", "Kara's favorite reads"])
-        self.assertFalse(any(b.label in ("Open article", "Five more recommendations", "Kara's favorite reads") for b in app.button))
+        self.assertFalse(any(b.label in ("My notes and reading details", "Update recommendations from my feedback") for b in app.button))
+
+    def test_visitor_can_page_reset_and_filter_without_private_reads(self):
+        self.papers = [paper(matching_papers=12)]
+        with (patch.object(library.access, "read_notes") as notes,
+              patch.object(library.access, "read_assessments") as ratings,
+              patch.object(library.access, "feedback_snapshot") as feedback):
+            app = self.app()
+            app.selectbox(key="discover_scope").set_value("Any publication date").run()
+            next(b for b in app.button if b.label == "Five more recommendations").click().run()
+            self.assertEqual(self.query_mock.call_args.args[1][-1], 5)
+            next(b for b in app.button if b.label == "Previous five").click().run()
+            self.assertEqual(self.query_mock.call_args.args[1][-1], 0)
+            next(b for b in app.button if b.label == "Five more recommendations").click().run()
+            app.button(key="reset_recommendations").click().run()
+            self.assertEqual(self.query_mock.call_args.args[1][-1], 0)
+            app.radio(key="public_view").set_value("Explore").run()
+            app.selectbox(key="public_explore_category").set_value("Society").run()
+            self.assertEqual(self.query_mock.call_args.args[1][4:6], ("Society", "Society"))
+            self.assertFalse(app.error)
+            self.assertFalse(app.exception)
+            for read in (notes, ratings, feedback):
+                read.assert_not_called()
 
     def test_visitor_can_open_favorites(self):
         with patch.object(library, "reader_connection") as reader:

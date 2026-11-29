@@ -4,8 +4,8 @@
 
 `python ingest/sync.py --dry-run` previews a bounded sync and rolls back all
 data/progress writes. Omit `--dry-run` to commit. It adds at most five papers per
-UTC day and leaves existing articles and personal contributions untouched.
-Rare source corrections require --refresh-id and --reason; see the documentation.
+UTC day. When searches return an existing OpenAlex ID, the sync updates changed
+source metadata and author credits. Personal notes and ratings stay intact.
 Read [sync behavior and evidence](../docs/sync_implementation.md) and
 [editable search preferences](../docs/search_preferences.md) before running.
 Migration 005 and the sync_state reader grant are already applied locally.
