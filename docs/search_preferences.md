@@ -33,7 +33,7 @@ The initial general topics are editable, not inferred private personal facts.
 
 Paused-topic/excluded-term matching ignores case and punctuation but is lexical,
 not semantic: add synonyms yourself. Existing library records are never removed
-because a topic is paused. Daily runs leave all existing article metadata alone.
+because a topic is paused. Daily runs refresh source metadata on matching OpenAlex IDs.
 An early priority can fill all five slots; no equal-topic quota is imposed.
 
 ## Fixed rules
@@ -58,8 +58,8 @@ The agreed four-day schedule is not installed by Part B. New papers remain
 assessment-pending until a separate AI assessment step is configured. Part B
 does not call an AI provider or spend any of the $20 assessment budget.
 
-Existing articles are refreshed only through an explicit one-article maintenance
-command with a stated reason. There is no automatic metadata review.
+The sync refreshes existing OpenAlex articles encountered during discovery. Use
+the targeted maintenance command to refresh a specific article outside the search results.
 
 Part D configures a four-day scheduled trial for November 13-16, 2026; see the
 repository README for time, stop conditions, secrets, and manual-run instructions.

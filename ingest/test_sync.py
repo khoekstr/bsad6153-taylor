@@ -54,8 +54,8 @@ class SelectionTests(unittest.TestCase):
         records[4]['publication_date'] = '2099-01-01'
         known = {'https://openalex.org/W1': ('10.1/known', 'Other title')}
         chosen = discover(FakeClient([page(records)]), known, {}, plan(), datetime(2026,11,11).date())
-        self.assertEqual([r['id'] for r in chosen], [f'https://openalex.org/W{i}' for i in [9,8,7,6,11]])
-        self.assertLessEqual(len(chosen), 5)
+        self.assertEqual([r['id'] for r in chosen if r['id'] not in known], [f'https://openalex.org/W{i}' for i in [9,8,7,6,11]])
+        self.assertEqual([r['id'] for r in chosen if r['id'] in known], list(known))
 
     def test_fallback_one_and_excluded_terms(self):
         p = plan()
@@ -170,22 +170,21 @@ class DatabaseTests(unittest.TestCase):
             synchronize(self.conn,client,plan())
         self.assertEqual(self.conn.execute('SELECT count(*) FROM sync_state').fetchone()[0],0)
 
-    def test_discovery_never_refreshes_or_edits_existing_article(self):
+    def test_discovery_refreshes_existing_metadata_and_adds_new_article(self):
         with self.conn.transaction():
-            upsert_rows(self.conn,[work()])
-        before=self.conn.execute('SELECT row_to_json(w) FROM works w').fetchone()[0]
-        credits=self.conn.execute('SELECT row_to_json(a) FROM authorships a ORDER BY authorship_id').fetchall()
-        # Even malformed changed metadata on an existing search hit is ignored.
-        changed=work(title='Changed source',authors=(2,)); changed['publication_year']=-1
-        c=FakeClient([page([changed,work(2,'New paper')])])
-        result=synchronize(self.conn,c,plan(),now=datetime(2026,11,12,12,tzinfo=timezone.utc))
-        self.assertEqual(result['records_updated'],0)
-        self.assertEqual(result['records_inserted'],1)
-        self.assertTrue(all('openalex_id:' not in call['filter'] for call in c.calls))
-        self.assertEqual(self.conn.execute('SELECT row_to_json(w) FROM works w WHERE openalex_id=%s',('https://openalex.org/W1',)).fetchone()[0],before)
-        self.assertEqual(self.conn.execute('SELECT row_to_json(a) FROM authorships a WHERE work_id=%s ORDER BY authorship_id',(before['work_id'],)).fetchall(),credits)
-        with self.conn.transaction():
-            self.assertEqual(upsert_rows(self.conn,[work(title='Another change')])['records_updated'],0)
+            upsert_rows(self.conn, [work()])
+        work_id = self.conn.execute('SELECT work_id FROM works').fetchone()[0]
+        changed = work(title='Changed source', authors=(2,))
+        changed['abstract_inverted_index'] = {'Updated': [0]}
+        client = FakeClient([page([changed, changed, work(2, 'New paper')])])
+        result = synchronize(self.conn, client, plan(), now=datetime(2026,11,12,12,tzinfo=timezone.utc))
+        self.assertEqual(result['records_updated'], 1)
+        self.assertEqual(result['records_inserted'], 1)
+        self.assertEqual(result['assessment_pending'], 1)
+        self.assertEqual(result['abstract_changed_ids'], [changed['id']])
+        self.assertEqual(self.conn.execute('SELECT title,abstract FROM works WHERE work_id=%s', (work_id,)).fetchone(),
+                         ('Changed source', 'Updated'))
+        self.assertEqual(self.conn.execute('SELECT count(*) FROM authorships WHERE work_id=%s', (work_id,)).fetchone()[0], 1)
 
     def test_refresh_requires_target_reason_and_preserves_discovery_state(self):
         with self.conn.transaction():

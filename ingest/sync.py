@@ -89,6 +89,7 @@ def discover(client, known, state, plan, today):
     dois = {doi_key(v[0]) for v in known.values() if doi_key(v[0])}
     titles = {normalized(v[1]) for v in known.values()}
     chosen = []
+    revisited = {}
     cursors = state.setdefault('discovery_cursors', {})
 
     def query_topic(query, limit):
@@ -107,9 +108,10 @@ def discover(client, known, state, plan, today):
         for page in range(plan['max_pages_per_topic']):
             payload, _ = client.get('works', {**params, 'cursor': cursor})
             for record in payload['results']:
-                if record.get('id') in ids:
-                    continue  # Existing search hits are ignored without reviewing their metadata.
-                prepare_record(record)  # Validate new candidates only.
+                if record.get('id') in known:
+                    revisited[record['id']] = record
+                    continue
+                prepare_record(record)
                 candidates[record['id']] = record
             next_cursor = (payload.get('meta') or {}).get('next_cursor')
             if not next_cursor or not payload['results']:
@@ -137,7 +139,7 @@ def discover(client, known, state, plan, today):
     if not chosen:
         # The any-category fallback supplies one, not five unrelated fillers.
         query_topic(None, 1)
-    return chosen
+    return [*chosen, *revisited.values()]
 
 
 def upsert_rows(conn, records, *, allow_updates=False):
@@ -157,8 +159,7 @@ def upsert_rows(conn, records, *, allow_updates=False):
         ROW({right}, EXCLUDED.raw - 'updated_date' - 'relevance_score')
         RETURNING work_id''').format(
         cols=cols, args=sql.SQL(',').join([sql.Placeholder()] * len(COLUMNS)), updates=updates, left=left, right=right)
-    if not allow_updates:
-        statement = sql.SQL('''INSERT INTO works ({cols},source,metadata_checked_at) VALUES ({args},'openalex',clock_timestamp())
+    insert_statement = sql.SQL('''INSERT INTO works ({cols},source,metadata_checked_at) VALUES ({args},'openalex',clock_timestamp())
             ON CONFLICT (openalex_id) DO NOTHING RETURNING work_id''').format(
                 cols=cols, args=sql.SQL(',').join([sql.Placeholder()] * len(COLUMNS)))
     for record in records:
@@ -166,8 +167,8 @@ def upsert_rows(conn, records, *, allow_updates=False):
         before = conn.execute('SELECT work_id,abstract,source FROM works WHERE openalex_id=%s FOR UPDATE', (values[0],)).fetchone()
         if before and (not allow_updates or before[2] != 'openalex'):
             continue  # A manually maintained reference is not owned by this pipeline.
-        row = conn.execute(statement, (*values, Jsonb(raw))).fetchone()
-        if not allow_updates and not row:
+        row = conn.execute(statement if before else insert_statement, (*values, Jsonb(raw))).fetchone()
+        if not row and not before:
             continue  # Another importer may have inserted it since discovery.
         if row:
             counts['records_updated' if before else 'records_inserted'] += 1
@@ -220,9 +221,9 @@ def synchronize(conn, client, plan, *, dry_run=False, now=None):
             state['discovery_cursors'] = {}
         known = {r[0] or 'manual:' + str(r[3]): (r[1], r[2]) for r in conn.execute(
             'SELECT openalex_id,doi,title,work_id FROM works')}
-        new = discover(client, known, state, plan, today)
-        records = new
-        counts = upsert_rows(conn, records)
+        records = discover(client, known, state, plan, today)
+        new = [r for r in records if r['id'] not in known]
+        counts = upsert_rows(conn, records, allow_updates=True)
         # Data, cursor, date gate, and watermark commit together, never before writes.
         state.update(last_success_at=now.isoformat(), last_completed_day=today.isoformat(),
                      preferences_sha256=fingerprint(plan),
