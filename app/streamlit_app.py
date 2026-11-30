@@ -323,8 +323,8 @@ def reset_page():
 
 
 def reset_filters():
-    for key in ("category", "topic", "minimum", "search", "start_date", "end_date", "date_range"):
-        st.session_state.pop(key, None)
+    st.session_state.update(category=None, topic=None, minimum=None, search="",
+                            start_date=None, end_date=None, date_range="Custom")
     reset_page()
 
 
@@ -378,7 +378,7 @@ def explore(papers):
     # A text/date change may invalidate several previous selections at once.
     if not any(matches(p) for p in base):
         for key in fields:
-            st.session_state.pop(key, None)
+            st.session_state[key] = None
     for column, (key, label) in zip(st.columns(3), fields.items()):
         candidates = [p for p in base if matches(p, key)]
         if key == "category":
