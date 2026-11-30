@@ -379,7 +379,10 @@ def explore(papers):
     if not any(matches(p) for p in base):
         for key in fields:
             st.session_state[key] = None
-    for column, (key, label) in zip(st.columns(3), fields.items()):
+    category_column, score_column = st.columns(2)
+    controls = {"category": category_column, "minimum": score_column, "topic": st.container()}
+    for key, column in controls.items():
+        label = fields[key]
         candidates = [p for p in base if matches(p, key)]
         if key == "category":
             options = sorted({c for p in candidates for c in p["categories"]})
@@ -623,6 +626,10 @@ def main():
     heading, account = st.columns([4, 1], vertical_alignment="center")
     heading.html("""
         <style>
+          .st-key-topic input[role="combobox"],
+          body:has(.st-key-topic [aria-expanded="true"]) [data-testid="stSelectboxVirtualDropdown"] [role="option"] * {
+            font-size: 0.875rem;
+          }
           [data-testid="stAppViewContainer"], [data-testid="stMain"] {
             background: #faf8f2;
           }
