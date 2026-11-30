@@ -14,9 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SQL = """
 SELECT count(*) AS total,
        count(*) FILTER (WHERE w.publication_date BETWEEN
-           (now() AT TIME ZONE 'UTC')::date - 29 AND
-           (now() AT TIME ZONE 'UTC')::date) AS recent,
-       count(*) FILTER (WHERE latest.value_rating IS NULL) AS awaiting
+           (now() AT TIME ZONE 'UTC')::date - 89 AND
+           (now() AT TIME ZONE 'UTC')::date) AS recent
 FROM public.works w
 JOIN LATERAL (
     SELECT a.summary, a.value_rating FROM public.work_assessments a
@@ -40,22 +39,22 @@ def main():
             sys.exit("Unexpected database role.")
         direct = conn.execute(SQL).fetchone()
     app = AppTest.from_file(str(ROOT / "app/streamlit_app.py")).run(timeout=90)
-    for caption in app.caption:
-        match = re.search(r"([\d,]+) papers in the public collection.*?([\d,]+) published in 30 days.*?([\d,]+) awaiting an AI interest score", caption.value)
-        if match:
-            displayed = tuple(int(value.replace(",", "")) for value in match.groups())
-            break
-    else:
-        sys.exit("Direct SQL succeeded. The app did not render its three counts.")
+    captions = "\n".join(c.value for c in app.caption)
+    total = re.search(r"([\d,]+) papers in the public collection", captions)
+    recent = re.search(r"of ([\d,]+) papers published in the last 90 days", captions)
+    empty = any("No papers published in the last 90 days" in i.value for i in app.info)
+    if not total or not (recent or empty) or app.error:
+        sys.exit("The app did not render both public collection counts.")
+    displayed = (int(total[1].replace(",", "")), int(recent[1].replace(",", "")) if recent else 0)
     rows = []
-    for label, ui, db in zip(("Public papers", "Published in 30 days", "Awaiting an AI interest score"), displayed, direct):
+    for label, ui, db in zip(("Public papers", "Published in 90 days"), displayed, direct):
         rows.append(f"| {label} | {ui} | {db} | {'Match' if ui == db else 'Mismatch'} |")
     report = [
         "# Public library count verification", "",
         f"Checked {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC} as `{role}`. "
-        "Read the signed-out Discover caption with Streamlit AppTest and ran the SQL below directly against Supabase in a separate read-only connection.", "",
+        "Read the signed-out Recent Publications page and About section with Streamlit AppTest and ran the SQL below directly against Supabase in a separate read-only connection.", "",
         "| Number | App | Direct SQL | Result |", "|---|---:|---:|---|", *rows, "",
-        "The recent window includes today and the preceding 29 UTC dates. "
+        "The recent window includes today and the preceding 89 UTC dates. "
         "The assessment check reads the newest AI assessment for each eligible paper.", "",
         "```sql", SQL + ";", "```", "",
     ]

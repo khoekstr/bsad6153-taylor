@@ -92,20 +92,24 @@ def save_note(work_id, entry_key, note, passage, location, progress):
     if progress is not None and progress not in PROGRESS:
         raise LibraryUnavailable("Choose a reading progress option from the list.")
     with database_connection(notebook=True) as conn:
-        inserted = conn.execute("""
-            INSERT INTO public.reading_notes
-                (work_id, notes, quoted_passage, key_references, reading_status, import_key, read_at)
-            VALUES (%s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
-            ON CONFLICT (import_key) DO NOTHING RETURNING note_id
-        """, (*values, entry_key)).fetchone()
-        if inserted is None:
-            previous = conn.execute("""
-                SELECT work_id, notes, quoted_passage, key_references, reading_status
-                FROM public.reading_notes WHERE import_key = %s
-            """, (entry_key,)).fetchone()
-            if previous is None or tuple(previous.values()) != values:
-                raise EarlierSave("An earlier version was saved. Your current draft is here. "
-                                  "Choose Save note again to add it as a separate entry.")
+        append_note(conn, entry_key, values)
+
+
+def append_note(conn, entry_key, values):
+    inserted = conn.execute("""
+        INSERT INTO public.reading_notes
+            (work_id, notes, quoted_passage, key_references, reading_status, import_key, read_at)
+        VALUES (%s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+        ON CONFLICT (import_key) DO NOTHING RETURNING note_id
+    """, (*values, entry_key)).fetchone()
+    if inserted is None:
+        previous = conn.execute("""
+            SELECT work_id, notes, quoted_passage, key_references, reading_status
+            FROM public.reading_notes WHERE import_key = %s
+        """, (entry_key,)).fetchone()
+        if previous is None or tuple(previous.values()) != values:
+            raise EarlierSave("An earlier version was saved. Your current draft is here. "
+                              "Choose Save again to add it as a separate entry.")
 
 
 class EarlierSave(LibraryUnavailable):
@@ -144,19 +148,48 @@ def set_saved_for_later(work_id, saved):
 
 
 def save_assessment(work_id, rating, reason, favorite, shortlist, progress):
+    validate_assessment(rating, progress)
+    with database_connection(notebook=True) as conn:
+        write_assessment(conn, work_id, rating, reason, favorite, shortlist, progress)
+
+
+def validate_assessment(rating, progress):
     if rating is not None and (type(rating) is not int or not 1 <= rating <= 5):
         raise LibraryUnavailable("Choose a rating from 1 to 5.")
     if progress is not None and progress not in PROGRESS:
         raise LibraryUnavailable("Choose a reading status from the list.")
+
+
+def write_assessment(conn, work_id, rating, reason, favorite, shortlist, progress):
+    conn.execute("""INSERT INTO public.work_assessments
+        (work_id,assessed_by,value_rating,value_reason,is_favorite,come_back_to_it,reading_status)
+        VALUES (%s,'user',%s,%s,%s,%s,%s)
+        ON CONFLICT (work_id) WHERE assessed_by='user' DO UPDATE SET
+        value_rating=EXCLUDED.value_rating,value_reason=EXCLUDED.value_reason,
+        is_favorite=coalesce(EXCLUDED.is_favorite, work_assessments.is_favorite),
+        come_back_to_it=coalesce(EXCLUDED.come_back_to_it, work_assessments.come_back_to_it),
+        reading_status=EXCLUDED.reading_status""", (work_id,rating,reason,favorite,shortlist,progress))
+
+
+
+def save_reading(work_id, entry_key, note, passage, location, rating, reason, favorite, progress, expected):
+    """Commit the dated note and current reading details as one owner transaction."""
+    validate_assessment(rating, progress)
+    fields = tuple(value if value.strip() else None for value in (note, passage, location))
     with database_connection(notebook=True) as conn:
-        conn.execute("""INSERT INTO public.work_assessments
-            (work_id,assessed_by,value_rating,value_reason,is_favorite,come_back_to_it,reading_status)
-            VALUES (%s,'user',%s,%s,%s,%s,%s)
-            ON CONFLICT (work_id) WHERE assessed_by='user' DO UPDATE SET
-            value_rating=EXCLUDED.value_rating,value_reason=EXCLUDED.value_reason,
-            is_favorite=coalesce(EXCLUDED.is_favorite, work_assessments.is_favorite),
-            come_back_to_it=coalesce(EXCLUDED.come_back_to_it, work_assessments.come_back_to_it),
-            reading_status=EXCLUDED.reading_status""", (work_id,rating,reason,favorite,shortlist,progress))
+        conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (work_id,))
+        current = conn.execute("""SELECT value_rating, value_reason, is_favorite, reading_status,
+                                 last_updated_at FROM public.work_assessments
+                                 WHERE work_id=%s AND assessed_by='user' FOR UPDATE""", (work_id,)).fetchone()
+        desired = (rating, reason or None, bool(favorite), progress)
+        existing = (current["value_rating"], current["value_reason"] or None, bool(current["is_favorite"]),
+                    current["reading_status"]) if current else (None, None, False, None)
+        if desired != existing:
+            if (current["last_updated_at"] if current else None) != expected:
+                raise LibraryUnavailable("These reading details changed in another session. Reopen My notes before saving.")
+            write_assessment(conn, work_id, rating, reason or None, favorite, None, progress)
+        if any(fields):
+            append_note(conn, entry_key, (work_id, *fields, None))
 
 
 def revise_note(note_id, expected, note, passage, location, deleted=False):
