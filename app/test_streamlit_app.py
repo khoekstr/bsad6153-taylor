@@ -200,6 +200,7 @@ class PublicViewTests(unittest.TestCase):
     def test_linked_filters_date_presets_and_reset(self):
         app = self.app()
         app.radio(key="public_view").set_value("Explore").run()
+        self.assertIsNone(app.date_input(key="end_date").value)
         app.selectbox(key="category").select("Society").run()
         self.assertEqual(app.selectbox(key="topic").options, ["Culture"])
         app.selectbox(key="date_range").select("7 days").run()
@@ -207,6 +208,7 @@ class PublicViewTests(unittest.TestCase):
         next(b for b in app.button if b.label=="Reset filters").click().run()
         self.assertIsNone(app.selectbox(key="category").value)
         self.assertIsNone(app.date_input(key="start_date").value)
+        self.assertIsNone(app.date_input(key="end_date").value)
         self.assertFalse(app.error)
 
     def test_favorite_projection_and_unknown_update(self):

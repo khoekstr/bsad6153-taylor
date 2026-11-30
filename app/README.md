@@ -56,6 +56,6 @@ Run the focused offline tests from the repository root.
 .\.venv\Scripts\python.exe -m unittest app.test_streamlit_app app.test_notebook -v
 ```
 
-Before submission, compare the displayed public-collection total and 90-day publication count with direct SQL using the same public-source rules and UTC dates. After provisioning, set `TEST_WEB_DATABASE=1` and run `python -m unittest app.test_notebook_database -v` with the website credentials. The tests exercise public access denials and an owner insert/retry inside a rolled-back transaction. Offline tests supplement the student's live verification evidence.
+Before submission, run `python scripts/verify_app_counts.py` to compare Recent Publications (90 days), unfiltered Explore (total), and Explore with the 30-day range against direct SQL. The results and query are saved in `docs/app_verification.md`. After provisioning, set `TEST_WEB_DATABASE=1` and run `python -m unittest app.test_notebook_database -v` with the website credentials. The tests exercise public access denials and an owner insert/retry inside a rolled-back transaction. Offline tests supplement the student's live verification evidence.
 
 Render uses the existing repository start command and the server settings above. A free service can take about a minute to wake after inactivity. Record the actual deployed URL and domain in the root README during the deployment step.

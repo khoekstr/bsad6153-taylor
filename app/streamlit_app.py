@@ -334,7 +334,7 @@ RANGE_DAYS = {"7 days": 7, "30 days": 30, "90 days": 90, "365 days": 365}
 def apply_range():
     days = RANGE_DAYS.get(st.session_state.date_range)
     if days:
-        end = st.session_state.end_date or date.today()
+        end = st.session_state.end_date or datetime.now(timezone.utc).date()
         st.session_state.end_date = end
         st.session_state.start_date = end - timedelta(days=days - 1)
     reset_page()
@@ -359,7 +359,6 @@ def explore(papers):
     left.selectbox("Range", ["Custom", *RANGE_DAYS], key="date_range", on_change=apply_range,
                    help="Count back from the end date, including that day.")
     start = middle.date_input("Start date", value=None, key="start_date", on_change=edit_start_date)
-    st.session_state.setdefault("end_date", date.today())
     end = right.date_input("End date", value=None, key="end_date", on_change=edit_end_date)
     if start and end and start > end:
         st.warning("Choose an end date on or after the start date.")
