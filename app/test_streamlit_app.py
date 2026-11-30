@@ -122,6 +122,19 @@ class AccessTests(unittest.TestCase):
                 library.select_rows("SELECT count(*) FROM works")
                 self.assertEqual(connect.call_count, 2)
 
+    def test_new_assessment_refreshes_cached_categories(self):
+        library.cached_select.clear()
+        self.addCleanup(library.cached_select.clear)
+        with patch.dict(os.environ, {"APP_DATABASE_URL": "reader-config"}), patch.object(library, "reader_connection") as reader:
+            conn = reader.return_value.__enter__.return_value
+            cursor = conn.execute.return_value
+            cursor.fetchone.side_effect = [{"revision": 1}, {"revision": 1}, {"revision": 2}]
+            cursor.fetchall.side_effect = [[], [paper(categories=[])], [], [paper(categories=["Learning"])]]
+            self.assertEqual(library.collection()[0]["categories"], [])
+            self.assertEqual(library.collection()[0]["categories"], [])
+            self.assertEqual(library.collection()[0]["categories"], ["Learning"])
+            self.assertEqual(cursor.fetchall.call_count, 4)
+
     def test_connection_failures_are_retried_instead_of_cached(self):
         library.cached_select.clear()
         self.addCleanup(library.cached_select.clear)
@@ -153,7 +166,8 @@ class PublicViewTests(unittest.TestCase):
                            categories=["Learning" if i % 2 else "Society"],
                            openalex_topic="Education" if i % 2 else "Culture") for i in range(12)]
         self.finished = datetime.now(timezone.utc)
-        def query(statement, parameters=()):
+        self.enterContext(patch.object(library, "assessment_revision", return_value=1))
+        def query(statement, parameters=(), *, assessment_revision=None):
             if statement == library.FRESHNESS_SQL:
                 return [{"finished_at": self.finished}]
             if statement == library.AUTHORS_SQL:

@@ -81,12 +81,13 @@ class NotebookViewTests(unittest.TestCase):
         row = paper(publication_date=now.date())
         assessment = dict(row, last_updated_at=now, reading_status="partial",
                           value_rating=4, value_reason="private reason", is_favorite=False)
-        def query(sql, parameters=()):
+        def query(sql, parameters=(), *, assessment_revision=None):
             if sql == library.FRESHNESS_SQL:
                 return [{"finished_at": now}]
             return [] if sql == library.AUTHORS_SQL else [row]
         with (patch.dict(os.environ, {"NOTEBOOK_GOOGLE_SUB":"owner-id"}),
               patch.object(access.st, "user", IDENTITY),
+              patch.object(library, "assessment_revision", return_value=1),
               patch.object(library, "select_rows", side_effect=query),
               patch.object(access, "read_notes", return_value=[]),
               patch.object(access, "read_assessments", return_value=[assessment]),

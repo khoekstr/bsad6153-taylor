@@ -120,17 +120,17 @@ def reader_connection():
 
 
 @st.cache_data(ttl=CACHE_TTL_SECONDS, show_spinner=False)
-def cached_select(statement, parameters, connection_identity):
+def cached_select(statement, parameters, connection_identity, assessment_revision=None):
     """Cache successful public results and separate connection configurations."""
     with reader_connection() as conn:
         return conn.execute(statement, parameters).fetchall()
 
 
-def select_rows(statement, parameters=()):
+def select_rows(statement, parameters=(), *, assessment_revision=None):
     url = os.environ.get("APP_DATABASE_URL", "")
     if not url:
         raise LibraryUnavailable("The research library is not connected yet.")
-    return cached_select(statement, parameters, sha256(url.encode()).hexdigest())
+    return cached_select(statement, parameters, sha256(url.encode()).hexdigest(), assessment_revision)
 
 
 def fetch_papers(
@@ -447,11 +447,20 @@ def article(row, names=()):
                 is_retracted=row.get("is_retracted"))
 
 
+def assessment_revision():
+    # New assessments are appended. Read the visible high-water mark outside the data cache.
+    with reader_connection() as conn:
+        return conn.execute("""SELECT max(assessment_id) AS revision FROM public.work_assessments
+                               WHERE assessed_by = 'ai'""").fetchone()["revision"]
+
+
 def collection():
+    revision = assessment_revision()
     names = {}
-    for row in select_rows(AUTHORS_SQL):
+    for row in select_rows(AUTHORS_SQL, assessment_revision=revision):
         names.setdefault(row["work_id"], []).append(row["author_name"])
-    return [article(row, names.get(row["work_id"], ())) for row in select_rows(COLLECTION_SQL)]
+    return [article(row, names.get(row["work_id"], ()))
+            for row in select_rows(COLLECTION_SQL, assessment_revision=revision)]
 
 
 def notebook_index(assessments, notes):
