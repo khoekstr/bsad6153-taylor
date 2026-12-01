@@ -18,3 +18,7 @@ services:
         sync: false
       - key: NOTEBOOK_GOOGLE_SUB
         sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false

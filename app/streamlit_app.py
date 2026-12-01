@@ -11,13 +11,14 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 import streamlit as st
 from streamlit.errors import StreamlitMissingAuthlibError
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 
 if __package__:
-    from . import library_access as access, owner_workspace
+    from . import chatbot, library_access as access, owner_workspace
 else:  # streamlit run app/streamlit_app.py
     import library_access as access
+    import chatbot
     import owner_workspace
 
 LibraryUnavailable = access.LibraryUnavailable
@@ -621,6 +622,11 @@ def render_results(owner, view, papers):
 
 def main():
     load_dotenv(ROOT / "app" / ".env", override=False)
+    # Root settings also contain pipeline credentials. Import only the chat settings.
+    local = dotenv_values(ROOT / ".env", interpolate=False)
+    for key in ("APP_PASSWORD", "OPENAI_API_KEY"):
+        if local.get(key):
+            os.environ.setdefault(key, local[key])
     st.set_page_config(page_title="AI Research Discovery", page_icon=":books:", layout="centered")
     owner = access.owner_signed_in()
     heading, account = st.columns([4, 1], vertical_alignment="center")
@@ -690,6 +696,8 @@ def main():
         return
     with account:
         account_controls()
+        if not owner:
+            chatbot.instructor_controls()
     freshness_banner()
     if not owner:
         for key in list(st.session_state):
@@ -701,10 +709,18 @@ def main():
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]
     views = [RECENT, "Explore", FAVORITES] + (["My reading"] if owner else [])
+    if owner or chatbot.instructor_signed_in():
+        views.append("Chatbot")
+    else:
+        st.session_state.pop("chat_exchange", None)
     view = st.radio("Browse research", views, horizontal=True, on_change=navigate,
                     key="library_view" if owner else "public_view", label_visibility="collapsed",
                     format_func=lambda name: f"☆ {name}" if name == FAVORITES else name)
     papers = None
+    if view == "Chatbot":
+        chatbot.show_chat()
+        footer(None, owner)
+        return
     try:
         papers = collection()
         render_results(owner, view, papers)
