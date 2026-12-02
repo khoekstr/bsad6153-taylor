@@ -26,6 +26,23 @@ def instructor_signed_in():
     )
 
 
+def close_instructor_login():
+    st.session_state.pop("show_instructor_login", None)
+
+
+@st.dialog("Instructor sign in", on_dismiss=close_instructor_login)
+def instructor_login():
+    with st.form("instructor_login", clear_on_submit=True, border=False):
+        supplied = st.text_input("Instructor password", type="password")
+        if st.form_submit_button("Sign in to chat"):
+            expected = os.environ.get("APP_PASSWORD", "")
+            if expected and hmac.compare_digest(supplied.encode(), expected.encode()):
+                st.session_state.instructor_proof = sha256(expected.encode()).hexdigest()
+                close_instructor_login()
+                st.rerun()
+            st.warning("Instructor sign-in was unsuccessful.")
+
+
 def instructor_controls():
     if instructor_signed_in():
         if st.button("Instructor sign out"):
@@ -33,15 +50,10 @@ def instructor_controls():
             st.session_state.pop("chat_exchange", None)
             st.rerun()
         return
-    with st.expander("Instructor sign in"):
-        with st.form("instructor_login", clear_on_submit=True):
-            supplied = st.text_input("Instructor password", type="password")
-            if st.form_submit_button("Sign in to chat"):
-                expected = os.environ.get("APP_PASSWORD", "")
-                if expected and hmac.compare_digest(supplied.encode(), expected.encode()):
-                    st.session_state.instructor_proof = sha256(expected.encode()).hexdigest()
-                    st.rerun()
-                st.warning("Instructor sign-in was unsuccessful.")
+    if st.button("Instructor sign in", key="instructor_signin", width="stretch"):
+        st.session_state.show_instructor_login = True
+    if st.session_state.get("show_instructor_login"):
+        instructor_login()
 
 
 def ask(question):

@@ -213,7 +213,8 @@ def paper_link(paper):
 
 def account_controls():
     if not st.user.get("is_logged_in"):
-        if st.button("Owner sign in", key="google_login", help="Kara uses Google to access her private notebook. Visitors can browse without signing in."):
+        if st.button("Owner sign in", key="google_login", width="stretch",
+                     help="Kara uses Google to access her private notebook. Visitors can browse without signing in."):
             try:
                 st.login()
             except StreamlitMissingAuthlibError:
@@ -629,9 +630,36 @@ def main():
             os.environ.setdefault(key, local[key])
     st.set_page_config(page_title="AI Research Discovery", page_icon=":books:", layout="centered")
     owner = access.owner_signed_in()
-    heading, account = st.columns([4, 1], vertical_alignment="center")
+    heading, account = st.columns([2.5, 1], vertical_alignment="center")
     heading.html("""
         <style>
+          :is(.st-key-google_login, .st-key-instructor_signin) button {
+            width: 100%;
+            min-height: 2.5rem;
+            justify-content: center;
+            border: 1px solid #b9c3bb;
+            border-radius: .5rem;
+            background: #fff;
+            color: #233d34;
+          }
+          :is(.st-key-google_login, .st-key-instructor_signin) button:hover {
+            background: #eef3ed;
+            border-color: #53725e;
+          }
+          .st-key-chat_launcher {
+            position: fixed;
+            right: max(1rem, env(safe-area-inset-right));
+            bottom: max(1rem, env(safe-area-inset-bottom));
+            width: fit-content;
+            z-index: 99;
+          }
+          .st-key-chat_launcher button {
+            border-radius: 2rem;
+            box-shadow: 0 3px 12px #233d3433;
+          }
+          [data-testid="stMainBlockContainer"]:has(.st-key-chat_launcher) {
+            padding-bottom: 5rem;
+          }
           .st-key-topic input[role="combobox"],
           body:has(.st-key-topic [aria-expanded="true"]) [data-testid="stSelectboxVirtualDropdown"] [role="option"] * {
             font-size: 0.875rem;
@@ -709,18 +737,10 @@ def main():
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]
     views = [RECENT, "Explore", FAVORITES] + (["My reading"] if owner else [])
-    if owner or chatbot.instructor_signed_in():
-        views.append("Chatbot")
-    else:
-        st.session_state.pop("chat_exchange", None)
     view = st.radio("Browse research", views, horizontal=True, on_change=navigate,
                     key="library_view" if owner else "public_view", label_visibility="collapsed",
                     format_func=lambda name: f"☆ {name}" if name == FAVORITES else name)
     papers = None
-    if view == "Chatbot":
-        chatbot.show_chat()
-        footer(None, owner)
-        return
     try:
         papers = collection()
         render_results(owner, view, papers)
@@ -729,6 +749,12 @@ def main():
     except Exception:
         st.error("This research view could not be loaded. Please try again.")
     footer(papers, owner)
+    if owner or chatbot.instructor_signed_in():
+        with st.container(key="chat_launcher"):
+            with st.popover("Chatbot", icon=":material/chat_bubble:", key="research_chat"):
+                chatbot.show_chat()
+    else:
+        st.session_state.pop("chat_exchange", None)
 
 
 if __name__ == "__main__":
