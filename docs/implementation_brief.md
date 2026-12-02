@@ -32,6 +32,8 @@ For the application, I expect approximately **$2/month in API costs, with a $5 h
 
 An illustrative GPT-6.1 Terra calculation suggests approximately $0.37 monthly for 45 assessments and nine chat sessions, but actual usage and pricing need verification. I'll use prepaid API credits without automatic recharge and implement a spending check to stop paid calls before the $5 limit. AI features would pause, but existing research and notes would remain accessible.
 
+**Milestone 5 update.** At my projected 24 questions per month, chatbot API calls would cost about $0.025 per month at the measured GPT-5 mini rate of $0.001054 per question. I based the projection on two sessions per week with three questions each in a four-week month. I haven’t recorded real chatbot usage yet.
+
 ## 5. Risks and Governance
 
 My biggest concerns are poor usability, losing notes, and AI misrepresenting research. Current assessments are explicitly abstract-based, and their 1–5 ratings measure personal relevance, **not research credibility**. They help me choose what to read but shouldn't be presented as verified findings.

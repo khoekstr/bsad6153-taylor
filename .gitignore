@@ -13,6 +13,10 @@ data/raw/
 
 # Private reference answers can include personal reading notes.
 data/evals/
+evals/results/m5*.csv
+evals/results/m5.grading*
+evals/results/m5.pending
+evals/results/m5.tmp
 
 # Python and editor clutter
 __pycache__/

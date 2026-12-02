@@ -75,9 +75,21 @@ def instructor_controls():
 
 def ask(question, trace=None):
     """Answer a signed-in user's question and optionally populate its display trace."""
+    if not (access.owner_signed_in() or instructor_signed_in()):
+        return "Please sign in to use the chatbot.\n\nSources:\nNo tools ran."
+    used = st.session_state.get("chat_turns", 0)
+    if used >= MAX_TURNS:
+        return SESSION_FULL + "\n\nSources:\nNo tools ran."
+    if question.strip() and len(question) <= MAX_QUESTION and os.environ.get("OPENAI_API_KEY"):
+        st.session_state["chat_turns"] = used + 1
+    return answer_question(question, trace)
+
+
+def answer_question(question, trace=None):
+    """Shared answer engine for authenticated app calls and the local evaluator."""
     if trace is None:
         trace = {}
-    trace.update(tools=[], input_tokens=0, cached_input_tokens=0, output_tokens=0)
+    trace.update(tools=[], input_tokens=0, cached_input_tokens=0, output_tokens=0, status="ok")
     started = perf_counter()
     answer = _ask(question, trace)
     trace["response_seconds"] = perf_counter() - started
@@ -101,18 +113,11 @@ def _record_tool(trace, name, arguments):
 
 
 def _ask(question, trace):
-    if not (access.owner_signed_in() or instructor_signed_in()):
-        return "Please sign in to use the chatbot."
     if not question.strip() or len(question) > MAX_QUESTION:
         return f"Enter a question between 1 and {MAX_QUESTION:,} characters."
-    used = st.session_state.get("chat_turns", 0)
-    if used >= MAX_TURNS:
-        return SESSION_FULL
     if not os.environ.get("OPENAI_API_KEY"):
         return "Chat is waiting for the project owner to configure the API key."
 
-    # Reserve the turn before sending, including requests with uncertain outcomes.
-    st.session_state["chat_turns"] = used + 1
     _, freshness = _record_tool(trace, "get_data_freshness", '{"scope":"latest_check"}')
     warning = "Warning: The library’s freshness could not be verified.\n\n"
     if freshness:
@@ -157,11 +162,15 @@ def _generate_answer(question, trace):
         if error.status_code == 402 or error.code in (
             "insufficient_quota", "billing_hard_limit_reached", "usage_limit_reached"
         ):
+            trace["status"] = "quota_exceeded"
             return "Chat is paused because the project has reached its spending or credit limit."
         if error.status_code == 429:
+            trace["status"] = "rate_limited"
             return "The chatbot is receiving too many requests. Please wait a minute and try again."
+        trace["status"] = f"api_http_{error.status_code}"
         return "The chatbot is temporarily unavailable. Please try again later."
     except APIError:
+        trace["status"] = "api_error"
         return "The chatbot could not complete the request. Please try again later."
 
     if not has_records:
@@ -194,7 +203,7 @@ def show_chat():
         question, result, *saved_trace = st.session_state.chat_exchange
         st.text(question)
         st.text(result)
-        if saved_trace:
+        if saved_trace and saved_trace[0]:
             trace = saved_trace[0]
             with st.expander("Show tool trace"):
                 for call in trace["tools"]:
