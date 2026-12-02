@@ -20,6 +20,8 @@ The authorized owner can save thoughts, quotations, references, and reading prog
 
 ### Providers and data use
 
+The owner and signed-in instructors can submit a question to OpenAI. Each request contains the submitted question and brief app instructions. The app requests no response storage and keeps the most recent exchange in the browser’s server-side session. OpenAI may retain content in abuse-monitoring logs for up to 30 days by default. API content is excluded from training by default unless the project opts in. [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
+
 Render hosts the website, Supabase stores the project's data, and Google provides sign-in. These providers process information needed to deliver their services. Public research links take you to external sites with their own privacy practices. The current app displays saved AI assessments and does not make LLM calls when you browse or save notes. Google identity information and private notes are not displayed in the public research views or sent to an LLM by these features.
 
 ### Questions and deletion requests

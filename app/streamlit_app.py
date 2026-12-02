@@ -11,20 +11,21 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 import streamlit as st
 from streamlit.errors import StreamlitMissingAuthlibError
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 
 if __package__:
-    from . import library_access as access, owner_workspace
+    from . import chatbot, library_access as access, owner_workspace
 else:  # streamlit run app/streamlit_app.py
     import library_access as access
+    import chatbot
     import owner_workspace
 
 LibraryUnavailable = access.LibraryUnavailable
 ROOT = Path(__file__).resolve().parents[1]
 
 CACHE_TTL_SECONDS = 900
-FRESHNESS_LIMIT = timedelta(days=4)
+FRESHNESS_LIMIT = chatbot.FRESHNESS_LIMIT
 PAGE_SIZE = 10
 RECOMMENDATION_MINIMUM = 3
 REVIEW_BASIS_LABELS = {
@@ -212,7 +213,8 @@ def paper_link(paper):
 
 def account_controls():
     if not st.user.get("is_logged_in"):
-        if st.button("Owner sign in", key="google_login", help="Kara uses Google to access her private notebook. Visitors can browse without signing in."):
+        if st.button("Owner sign in", key="google_login", width="stretch",
+                     help="Kara uses Google to access her private notebook. Visitors can browse without signing in."):
             try:
                 st.login()
             except StreamlitMissingAuthlibError:
@@ -621,11 +623,43 @@ def render_results(owner, view, papers):
 
 def main():
     load_dotenv(ROOT / "app" / ".env", override=False)
+    # Root settings also contain pipeline credentials. Import only the chat settings.
+    local = dotenv_values(ROOT / ".env", interpolate=False)
+    for key in ("APP_PASSWORD", "OPENAI_API_KEY"):
+        if local.get(key):
+            os.environ.setdefault(key, local[key])
     st.set_page_config(page_title="AI Research Discovery", page_icon=":books:", layout="centered")
     owner = access.owner_signed_in()
-    heading, account = st.columns([4, 1], vertical_alignment="center")
+    heading, account = st.columns([2.5, 1], vertical_alignment="center")
     heading.html("""
         <style>
+          :is(.st-key-google_login, .st-key-instructor_signin) button {
+            width: 100%;
+            min-height: 2.5rem;
+            justify-content: center;
+            border: 1px solid #b9c3bb;
+            border-radius: .5rem;
+            background: #fff;
+            color: #233d34;
+          }
+          :is(.st-key-google_login, .st-key-instructor_signin) button:hover {
+            background: #eef3ed;
+            border-color: #53725e;
+          }
+          .st-key-chat_launcher {
+            position: fixed;
+            right: max(1rem, env(safe-area-inset-right));
+            bottom: max(1rem, env(safe-area-inset-bottom));
+            width: fit-content;
+            z-index: 99;
+          }
+          .st-key-chat_launcher button {
+            border-radius: 2rem;
+            box-shadow: 0 3px 12px #233d3433;
+          }
+          [data-testid="stMainBlockContainer"]:has(.st-key-chat_launcher) {
+            padding-bottom: 5rem;
+          }
           .st-key-topic input[role="combobox"],
           body:has(.st-key-topic [aria-expanded="true"]) [data-testid="stSelectboxVirtualDropdown"] [role="option"] * {
             font-size: 0.875rem;
@@ -690,6 +724,8 @@ def main():
         return
     with account:
         account_controls()
+        if not owner:
+            chatbot.instructor_controls()
     freshness_banner()
     if not owner:
         for key in list(st.session_state):
@@ -713,6 +749,12 @@ def main():
     except Exception:
         st.error("This research view could not be loaded. Please try again.")
     footer(papers, owner)
+    if owner or chatbot.instructor_signed_in():
+        with st.container(key="chat_launcher"):
+            with st.popover("Chatbot", icon=":material/chat_bubble:", key="research_chat"):
+                chatbot.show_chat()
+    else:
+        st.session_state.pop("chat_exchange", None)
 
 
 if __name__ == "__main__":
