@@ -17,7 +17,8 @@ class ChatTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, APP_PASSWORD="test-only", OPENAI_API_KEY="test-only"))
         self.client = self.enterContext(patch.object(chatbot, "OpenAI"))
         self.create = self.client.return_value.__enter__.return_value.responses.create
-        self.create.return_value = SimpleNamespace(output=[], output_text="Answer", incomplete_details=None)
+        self.create.return_value = SimpleNamespace(output=[], output_text="Answer", incomplete_details=None, usage=None)
+        self.enterContext(patch.object(chatbot.chat_tools, "_read_rows", return_value=[]))
 
     def test_tool_results_sent_back_with_call_id(self):
         self.enterContext(patch.object(chatbot.st, "session_state", {}))
@@ -27,13 +28,17 @@ class ChatTests(unittest.TestCase):
                            ("get_top_rated_recent_papers", '{"days":90,"limit":10}'),
                            ("get_data_freshness", '{"scope":"latest_check"}')):
             call = SimpleNamespace(type="function_call", name=tool, arguments=args, call_id="abc")
-            self.create.side_effect = [SimpleNamespace(output=[call]), final]
-            with patch.object(chatbot.chat_tools, "_read_rows", return_value=[]) as query:
-                self.assertEqual(chatbot.ask("Library question"), "Answer")
-                query.assert_called_once()
+            self.create.side_effect = [SimpleNamespace(output=[call], usage=None), final]
+            with patch.object(chatbot.chat_tools, "_read_rows", side_effect=[[], [{"id": 1}]]) as query:
+                trace = {}
+                answer = chatbot.ask("Library question", trace)
+                self.assertTrue(answer.startswith("Warning:"))
+                self.assertIn(f"{tool}({args}) — 1 records", answer)
+                self.assertEqual(trace["tools"][-1]["row_count"], 1)
+                self.assertEqual(query.call_count, 2)
             sent = self.create.call_args.kwargs["input"][-1]
             self.assertEqual(sent["call_id"], "abc")
-            self.assertIn('"row_count": 0', sent["output"])
+            self.assertIn('"row_count": 1', sent["output"])
 
     def test_instructor_session(self):
         self.enterContext(patch.object(library, "freshness_banner"))
@@ -55,10 +60,31 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(app.radio(key="public_view").value, library.RECENT)
         app.text_area[0].set_value("What is a case study?")
         click("Ask")
-        self.assertIn("Answer", [entry.value for entry in app.text])
+        self.assertTrue(any(chatbot.NO_EVIDENCE in entry.value for entry in app.text))
+        self.assertTrue(any(entry.label == "Show tool trace" for entry in app.expander))
         self.create.assert_called_once()
         click("Instructor sign out")
         self.assertFalse(app.text_area)
+
+    def test_stale_warning_and_usage_totals(self):
+        self.enterContext(patch.object(chatbot.st, "session_state", {}))
+        self.enterContext(patch.object(chatbot.access, "owner_signed_in", return_value=True))
+        usage = SimpleNamespace(input_tokens=100, output_tokens=10,
+                                input_tokens_details=SimpleNamespace(cached_tokens=20))
+        call = SimpleNamespace(type="function_call", name="get_most_cited_papers",
+                               arguments='{"limit":5}', call_id="citation-call")
+        final = self.create.return_value
+        final.usage = usage
+        self.create.side_effect = [SimpleNamespace(output=[call], usage=usage), final]
+        rows = [[{"finished_at": "2000-01-01T00:00:00+00:00"}], [{"work_id": 1}]]
+        with patch.object(chatbot.chat_tools, "_read_rows", side_effect=rows):
+            trace = {}
+            answer = chatbot.ask("What are the most cited papers?", trace)
+        self.assertTrue(answer.startswith("Warning: The last successful library check"))
+        self.assertTrue(answer.endswith('get_most_cited_papers({"limit":5}) — 1 records'))
+        self.assertEqual((trace["input_tokens"], trace["cached_input_tokens"],
+                          trace["output_tokens"]), (200, 40, 20))
+        self.assertAlmostEqual(trace["estimated_cost_usd"], 0.000081)
 
     def test_limits_and_owner_access(self):
         state = {}
@@ -70,8 +96,8 @@ class ChatTests(unittest.TestCase):
         self.assertIn("1,000", chatbot.ask(" "))
         self.client.assert_not_called()
         for _ in range(10):
-            self.assertEqual(chatbot.ask("x" * 1000), "Answer")
-        self.assertEqual(chatbot.ask("one more"), chatbot.SESSION_FULL)
+            self.assertIn(chatbot.NO_EVIDENCE, chatbot.ask("x" * 1000))
+        self.assertTrue(chatbot.ask("one more").startswith(chatbot.SESSION_FULL))
         self.assertEqual(self.create.call_count, 10)
         self.assertEqual(self.create.call_args.kwargs["max_output_tokens"], chatbot.MAX_OUTPUT_TOKENS)
         self.assertFalse(self.create.call_args.kwargs["store"])
@@ -87,4 +113,4 @@ class ChatTests(unittest.TestCase):
             self.assertIn(message, chatbot.ask("test"))
         self.create.side_effect = None
         self.create.return_value.incomplete_details = SimpleNamespace(reason="max_output_tokens")
-        self.assertIn("length limit", chatbot.ask("test"))
+        self.assertIn(chatbot.NO_EVIDENCE, chatbot.ask("test"))

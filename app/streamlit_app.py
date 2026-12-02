@@ -25,7 +25,7 @@ LibraryUnavailable = access.LibraryUnavailable
 ROOT = Path(__file__).resolve().parents[1]
 
 CACHE_TTL_SECONDS = 900
-FRESHNESS_LIMIT = timedelta(days=4)
+FRESHNESS_LIMIT = chatbot.FRESHNESS_LIMIT
 PAGE_SIZE = 10
 RECOMMENDATION_MINIMUM = 3
 REVIEW_BASIS_LABELS = {
