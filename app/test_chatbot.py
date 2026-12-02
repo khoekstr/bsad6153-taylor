@@ -17,7 +17,23 @@ class ChatTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, APP_PASSWORD="test-only", OPENAI_API_KEY="test-only"))
         self.client = self.enterContext(patch.object(chatbot, "OpenAI"))
         self.create = self.client.return_value.__enter__.return_value.responses.create
-        self.create.return_value = SimpleNamespace(output_text="Answer", incomplete_details=None)
+        self.create.return_value = SimpleNamespace(output=[], output_text="Answer", incomplete_details=None)
+
+    def test_tool_results_sent_back_with_call_id(self):
+        self.enterContext(patch.object(chatbot.st, "session_state", {}))
+        self.enterContext(patch.object(chatbot.access, "owner_signed_in", return_value=True))
+        final = self.create.return_value
+        for tool, args in (("get_most_cited_papers", '{"limit":5}'),
+                           ("get_top_rated_recent_papers", '{"days":90,"limit":10}'),
+                           ("get_data_freshness", '{"scope":"latest_check"}')):
+            call = SimpleNamespace(type="function_call", name=tool, arguments=args, call_id="abc")
+            self.create.side_effect = [SimpleNamespace(output=[call]), final]
+            with patch.object(chatbot.chat_tools, "_read_rows", return_value=[]) as query:
+                self.assertEqual(chatbot.ask("Library question"), "Answer")
+                query.assert_called_once()
+            sent = self.create.call_args.kwargs["input"][-1]
+            self.assertEqual(sent["call_id"], "abc")
+            self.assertIn('"row_count": 0', sent["output"])
 
     def test_instructor_session(self):
         self.enterContext(patch.object(library, "freshness_banner"))
