@@ -67,7 +67,7 @@ def read_notes(work_id=None):
     with database_connection(notebook=True) as conn:
         return conn.execute("""
             SELECT n.note_id, n.work_id, n.deleted_at, n.last_updated_at, n.notes, n.quoted_passage, n.key_references,
-                   n.reading_status, n.stopped_reason, coalesce(n.read_at, n.first_seen_at) AS noted_at,
+                   n.value_rating, n.value_reason, n.reading_status, n.stopped_reason, coalesce(n.read_at, n.first_seen_at) AS noted_at,
                    w.title, w.source_url, w.doi, w.openalex_id
             FROM public.reading_notes n LEFT JOIN public.works w ON w.work_id = n.work_id
             WHERE (%s::bigint IS NULL OR n.work_id = %s)
@@ -120,37 +120,8 @@ def read_assessments():
     with database_connection(notebook=True) as conn:
         return conn.execute("""SELECT a.work_id,a.last_updated_at,a.value_rating,a.value_reason,a.is_favorite,
             a.come_back_to_it,a.reading_status,w.title,w.doi,w.source_url,w.openalex_id
-            FROM public.work_assessments a JOIN public.works w USING(work_id)
-            WHERE assessed_by='user' ORDER BY a.last_updated_at DESC""").fetchall()
-
-
-def remove_favorite(work_id):
-    with database_connection(notebook=True) as conn:
-        conn.execute("""UPDATE public.work_assessments SET is_favorite = false
-                        WHERE work_id = %s AND assessed_by = 'user' AND is_favorite""", (work_id,))
-
-
-def add_favorite(work_id):
-    with database_connection(notebook=True) as conn:
-        conn.execute("""INSERT INTO public.work_assessments (work_id, assessed_by, is_favorite)
-                        VALUES (%s, 'user', true)
-                        ON CONFLICT (work_id) WHERE assessed_by = 'user'
-                        DO UPDATE SET is_favorite = true
-                        WHERE public.work_assessments.is_favorite IS DISTINCT FROM true""", (work_id,))
-
-
-def set_saved_for_later(work_id, saved):
-    with database_connection(notebook=True) as conn:
-        conn.execute("""INSERT INTO public.work_assessments (work_id, assessed_by, come_back_to_it)
-                        VALUES (%s, 'user', %s)
-                        ON CONFLICT (work_id) WHERE assessed_by = 'user'
-                        DO UPDATE SET come_back_to_it = EXCLUDED.come_back_to_it""", (work_id, saved))
-
-
-def save_assessment(work_id, rating, reason, favorite, shortlist, progress):
-    validate_assessment(rating, progress)
-    with database_connection(notebook=True) as conn:
-        write_assessment(conn, work_id, rating, reason, favorite, shortlist, progress)
+            FROM public.latest_reading_assessments a JOIN public.works w USING(work_id)
+            ORDER BY a.assessed_at DESC, a.note_id DESC""").fetchall()
 
 
 def validate_assessment(rating, progress):
@@ -160,36 +131,31 @@ def validate_assessment(rating, progress):
         raise LibraryUnavailable("Choose a reading status from the list.")
 
 
-def write_assessment(conn, work_id, rating, reason, favorite, shortlist, progress):
-    conn.execute("""INSERT INTO public.work_assessments
-        (work_id,assessed_by,value_rating,value_reason,is_favorite,come_back_to_it,reading_status)
-        VALUES (%s,'user',%s,%s,%s,%s,%s)
-        ON CONFLICT (work_id) WHERE assessed_by='user' DO UPDATE SET
-        value_rating=EXCLUDED.value_rating,value_reason=EXCLUDED.value_reason,
-        is_favorite=coalesce(EXCLUDED.is_favorite, work_assessments.is_favorite),
-        come_back_to_it=coalesce(EXCLUDED.come_back_to_it, work_assessments.come_back_to_it),
-        reading_status=EXCLUDED.reading_status""", (work_id,rating,reason,favorite,shortlist,progress))
-
-
-
 def save_reading(work_id, entry_key, note, passage, location, rating, reason, favorite, progress, expected):
-    """Commit the dated note and current reading details as one owner transaction."""
+    """Save the assessment and its dated note together, once per submission."""
     validate_assessment(rating, progress)
     fields = tuple(value if value.strip() else None for value in (note, passage, location))
+    values = (work_id, *fields, rating, reason or None, bool(favorite), progress)
     with database_connection(notebook=True) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (work_id,))
-        current = conn.execute("""SELECT value_rating, value_reason, is_favorite, reading_status,
-                                 last_updated_at FROM public.work_assessments
-                                 WHERE work_id=%s AND assessed_by='user' FOR UPDATE""", (work_id,)).fetchone()
-        desired = (rating, reason or None, bool(favorite), progress)
-        existing = (current["value_rating"], current["value_reason"] or None, bool(current["is_favorite"]),
-                    current["reading_status"]) if current else (None, None, False, None)
-        if desired != existing:
-            if (current["last_updated_at"] if current else None) != expected:
-                raise LibraryUnavailable("These reading details changed in another session. Reopen My notes before saving.")
-            write_assessment(conn, work_id, rating, reason or None, favorite, None, progress)
-        if any(fields):
-            append_note(conn, entry_key, (work_id, *fields, None))
+        previous = conn.execute("""SELECT work_id, notes, quoted_passage, key_references,
+            value_rating, value_reason, is_favorite, reading_status FROM public.reading_notes
+            WHERE import_key=%s""", (entry_key,)).fetchone()
+        if previous:
+            if tuple(previous.values()) == values:
+                return
+            raise EarlierSave("An earlier version was saved. Choose Save again to add a separate entry.")
+        current = conn.execute("""SELECT last_updated_at, starred_at, come_back_to_it
+            FROM public.latest_reading_assessments WHERE work_id=%s""", (work_id,)).fetchone()
+        if (current["last_updated_at"] if current else None) != expected:
+            raise LibraryUnavailable("These reading details changed in another session. Reopen My notes before saving.")
+        conn.execute("""INSERT INTO public.reading_notes
+            (work_id,notes,quoted_passage,key_references,value_rating,value_reason,is_favorite,
+             reading_status,import_key,read_at,assessed_at,starred_at,come_back_to_it)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,statement_timestamp(),statement_timestamp(),
+                    CASE WHEN %s THEN coalesce(%s::timestamptz,statement_timestamp()) END,%s)""",
+            (*values, entry_key, bool(favorite), current["starred_at"] if current else None,
+             current["come_back_to_it"] if current else None))
 
 
 def revise_note(note_id, expected, note, passage, location, deleted=False):
@@ -216,19 +182,3 @@ def connections(work_id):
             CASE WHEN c.from_work_id=%s THEN c.to_work_id ELSE c.from_work_id END
             WHERE (c.from_work_id=%s OR c.to_work_id=%s) AND c.review_status <> 'rejected'
             ORDER BY c.connection_id""", (work_id,work_id,work_id)).fetchall()
-
-
-def feedback_snapshot(refresh=False):
-    from psycopg.types.json import Jsonb
-    with database_connection(notebook=True) as conn:
-        if refresh:
-            feedback = conn.execute("""SELECT a.value_rating,a.value_reason,w.title,
-                    (SELECT string_agg(n.notes,' ') FROM public.reading_notes n
-                     WHERE n.work_id=a.work_id AND n.deleted_at IS NULL) AS notes
-                FROM public.work_assessments a JOIN public.works w USING(work_id)
-                WHERE assessed_by='user' AND value_rating IS NOT NULL""").fetchall()
-            conn.execute("""INSERT INTO public.recommendation_feedback(singleton,feedback)
-                VALUES(true,%s) ON CONFLICT(singleton) DO UPDATE SET
-                feedback=EXCLUDED.feedback,updated_at=now()""",(Jsonb(feedback),))
-        row=conn.execute('SELECT feedback FROM public.recommendation_feedback WHERE singleton=true').fetchone()
-        return row['feedback'] if row else []

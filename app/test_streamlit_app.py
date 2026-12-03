@@ -60,16 +60,6 @@ class FreshnessTests(unittest.TestCase):
 
 
 class AccessTests(unittest.TestCase):
-    def test_removing_favorite_only_updates_owner_flag(self):
-        with patch.object(library.access, "database_connection") as database:
-            library.access.remove_favorite(42)
-        database.assert_called_once_with(notebook=True)
-        sql, params = database.return_value.__enter__.return_value.execute.call_args.args
-        self.assertIn("SET is_favorite = false", sql)
-        self.assertIn("assessed_by = 'user'", sql)
-        self.assertNotIn("value_rating", sql)
-        self.assertEqual(params, (42,))
-
     def test_filter_values_are_bound(self):
         keyword = "%' OR 1=1; DROP TABLE works; --"
         with patch.object(library, "select_rows", return_value=[]) as query:

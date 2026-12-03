@@ -14,12 +14,7 @@ SELECT w.title, w.publication_date, a.value_rating AS ai_value_rating
 FROM works w
 JOIN latest_ai a ON a.work_id = w.work_id
 WHERE a.value_rating = 5
-  AND NOT EXISTS (
-      SELECT 1 FROM work_assessments u
-      WHERE u.work_id = w.work_id AND u.assessed_by = 'user'
-        AND u.reading_status IS NOT NULL
-  )
-  AND NOT EXISTS (SELECT 1 FROM reading_notes n WHERE n.work_id = w.work_id)
+  AND NOT EXISTS (SELECT 1 FROM reading_notes n WHERE n.work_id = w.work_id AND n.deleted_at IS NULL)
 ORDER BY w.publication_date DESC NULLS LAST, w.work_id
 LIMIT 10;
 

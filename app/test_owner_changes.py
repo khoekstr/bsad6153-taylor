@@ -23,7 +23,7 @@ class OwnerChangesTests(unittest.TestCase):
         with patch.object(access,'database_connection') as db:
             for rating in (0,6,True,'5'):
                 with self.assertRaises(access.LibraryUnavailable):
-                    access.save_assessment(1,rating,'',False,False,None)
+                    access.save_reading(1,'notebook:test','','','',rating,'',False,None,None)
             db.assert_not_called()
 
     def test_edit_conflict_preserves_newer_version(self):

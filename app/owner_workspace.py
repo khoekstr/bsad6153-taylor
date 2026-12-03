@@ -38,6 +38,10 @@ def show_note(row):
             st.text(row["quoted_passage"])
         if row["key_references"]:
             st.caption(row["key_references"])
+        if row.get("value_rating") is not None:
+            st.caption(f"My interest rating · {row['value_rating']}/5")
+        if row.get("value_reason"):
+            st.text(row["value_reason"])
         if row["reading_status"]:
             st.caption(access.PROGRESS[row["reading_status"]])
         if row.get("stopped_reason"):
