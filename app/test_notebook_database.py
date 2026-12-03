@@ -28,7 +28,7 @@ class WebRoleTests(unittest.TestCase):
             conn.read_only = False
             conn.execute(library.STATS_SQL, ("2000-01-01", "2000-01-30")).fetchone()
             self.assert_denied(conn, "SELECT notes FROM public.reading_notes LIMIT 0")
-            self.assert_denied(conn, "SELECT assessment_context FROM public.work_assessments LIMIT 0")
+            self.assert_denied(conn, "SELECT assessment_reason FROM public.work_assessments LIMIT 0")
             self.assert_denied(conn, "INSERT INTO public.reading_notes (notes) SELECT 'test' WHERE false")
 
     def test_owner_append_and_retry_without_committing_data(self):

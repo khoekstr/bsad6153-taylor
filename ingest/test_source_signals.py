@@ -49,6 +49,6 @@ class SourceSignalTests(unittest.TestCase):
         self.assertEqual(load_assessments(self.conn, [row]), 0)
         legacy = dict(assessment, evidence_assessment='Small sample.', novelty_reason='Unknown history.')
         self.assertEqual(load_assessments(self.conn, [('test:legacy', row[1], digest, legacy)]), 1)
-        summary, context = self.conn.execute("SELECT summary,assessment_context FROM work_assessments WHERE import_key='test:legacy'").fetchone()
+        summary, reason = self.conn.execute("SELECT summary,relevance_reason FROM work_assessments WHERE import_key='test:legacy'").fetchone()
         self.assertIn('Small sample.', summary)
-        self.assertIn('Unknown history.', context)
+        self.assertEqual(reason, 'Fits interests')

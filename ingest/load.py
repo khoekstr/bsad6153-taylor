@@ -147,17 +147,17 @@ def load_assessments(conn, assessments):
                             (source_id,)).fetchone()
         if not work or not work[1] or hashlib.sha256(work[1].encode()).hexdigest() != abstract_hash:
             raise ValueError('Stored work does not match reviewed abstract')
-        summary, context = assessment_text(a)
+        summary, _ = assessment_text(a)
         inserted = conn.execute('''INSERT INTO work_assessments
             (import_key,work_id,assessed_by,categories,value_rating,value_reason,summary,
              relevance_reason,
-             estimated_reading_minutes,review_basis,assessment_context,assessment_reason,model_used)
-            VALUES (%s,%s,'ai',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+             estimated_reading_minutes,review_basis,assessment_reason,model_used)
+            VALUES (%s,%s,'ai',%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT (import_key) DO NOTHING RETURNING assessment_id''',
             (import_key,work[0],a['categories'],a['value_rating'],a['value_reason'],
              summary,a['relevance_reason'],
              a.get('estimated_reading_minutes'),a['review_basis'],
-             context,a['assessment_reason'],a['model_used'])).fetchone()
+             a['assessment_reason'],a['model_used'])).fetchone()
         added += bool(inserted)
     return added
 

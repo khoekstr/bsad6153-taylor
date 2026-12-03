@@ -158,9 +158,9 @@ author credits, 481 abstract-only AI assessments, 65 excerpt-based AI assessment
 and 18 personal notes. Within the original 504 works, 23 have missing
 or unusable abstracts; one now has a summary-based assessment and 22 remain
 unassessed. The two personal-note references have no AI
-assessment. See [assessment coverage and workflow](docs/assessment_process.md)
+assessment. See [assessment coverage and workflow](docs/data_dictionary.md#original-ai-assessment-coverage-and-imports)
 and [live verification](docs/load_verification.md). There are 60 original
-[AI-suggested connections](docs/connections.md) across 61 works, covering all 46
+[AI-suggested connections](docs/schema.md#connection-types-and-original-import) across 61 works, covering all 46
 highest-rated works, plus 80 course-source connections representing 32 case
 comparisons, including all eight weekly success/failure pairs. Suggestions are
 usable immediately without user approval. Course assessments use the supplied
@@ -249,6 +249,6 @@ assignment's conflicting instruction to manually dispatch before the first merge
 
 Run `python scripts/status.py` locally as app_reader for the last successful
 live discovery, last committed work change, and seven-day counts. See
-[run-history definitions](docs/sync_runs.md), [sync behavior](docs/sync_implementation.md),
-and [search controls](docs/search_preferences.md). Parts E-H and the student's
+[run-history definitions](docs/schema.md#sync-run-fields-and-outcomes), [sync behavior](ingest/README.md#scheduled-sync),
+and [search controls](ingest/README.md#scheduled-sync). Parts E-H and the student's
 final review will be a separate milestone-3 pull request.
