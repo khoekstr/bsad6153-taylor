@@ -1,5 +1,13 @@
 # Reading library schema
 
+## Assessment storage after migration 014
+
+Each owner Save records one dated reading note, including any rating, reason, favorite and reading status. My reading uses the most recent assessed, undeleted note for each article, ordered by assessment time and then note ID. Earlier notes retain their values. The public favorites view exposes only eligible work IDs and their display order.
+
+Existing personal assessments had a work ID and no note ID. Migration 014 gives each one a dedicated note on its original work, retaining its timestamps and previous fields. The AI keeps its assessment history and relevance reasons in `work_assessments`. Migration 014 retires `assessment_context` and the recommendation feedback table.
+
+## Original Milestone 2 schema and verification
+
 Updated November 7, 2026. This five-table design supersedes the seven-table draft.
 The SQL is setup for a NEW database, not a migration of an existing database.
 Live setup and loading passed November 7, 2026; see `load_verification.md`.
@@ -339,4 +347,134 @@ fields distinguish dry runs, discovery vs targeted maintenance, and outcomes.
 `db/roles.sql` includes the SELECT grant and policy; both were applied. Owner
 writes only; app_reader SELECT works and INSERT/DELETE both returned permission
 denied (42501). All seven tables passed `scripts/check_access.py`.
-See [actual run evidence and semantics](sync_runs.md) and `db/sync_status.sql`.
+See [actual run evidence and semantics](schema.md#sync-run-fields-and-outcomes) and `db/sync_status.sql`.
+
+## Connection types and original import
+
+November 8 addition: [course cases](load_verification.md#source-provenance-and-interpretation) contribute 80 excerpt-based
+source connections representing 32 case comparisons. The database now contains
+140 connections. The initial abstract-based pass below remains unchanged.
+
+Completed November 7, 2026: 60 connections across 61 works. All 46 works with an
+AI value rating of 5 have at least one connection, along with 15 selected related
+works. This is the focused initial pass discussed with the student, not an
+exhaustive all-pairs review of the entire library. Other works can acquire
+connections in later passes; absence of a link does not mean no relationship exists.
+
+| Relationship | Count | Meaning |
+|---|---:|---|
+| supports | 13 | A finding or argument is consistent with another; not proof or necessarily replication. |
+| challenges | 9 | A counterpoint or boundary condition, with differences in populations and outcomes explained. |
+| extends | 13 | Adds a context, method, or conceptual lens; not a claim of citation or publication order. |
+| overlaps | 2 | Likely repeated material or related versions; not independent supporting evidence. |
+| related_topic | 23 | Useful paired reading without a stronger evidence claim. |
+
+The suggestions were authored in chat after comparing supplied abstracts. Each
+record has two source foreign keys, a relationship type, a specific explanation,
+paraphrased evidence from both abstracts, and limits on the comparison. Both
+source abstract hashes are retained in the private import batch and checked
+against source files and the database. No external AI API or full-text downloads
+were used. The private batch records the method, scope, date, and available model
+provenance.
+
+All records have `proposed_by = 'ai'`, `review_basis = 'abstract'`, and
+`review_status = 'suggested'`. The student explicitly said no review is needed.
+Suggested labels an AI interpretation and **does not gate display or use**.
+Accepted/rejected remain available in the schema but are optional, not a required
+queue. Personal comments were left null.
+
+## Direction and query interpretation
+
+For supports, challenges, and extends, read the explanation as the from-work's
+relationship to the to-work. Related-topic and overlap links are symmetric but
+stored only once; search both endpoint columns when listing a work's connections.
+Do not create a second reverse row for these types. Avoid counting multiple
+author credits or assessment-history rows as additional connections in joins.
+
+Examples of the distinctions recorded:
+
+- Better evaluated stories and lower self-perceived creativity concern different
+  outcomes. Their connection is a qualified counterpoint, not a direct contradiction.
+- Helpful AI tutors and poorer later unaided performance can coexist; tutor
+  safeguards, learning context, and measurement timing matter.
+- Two agent-taxonomy records and two marketing-study records have strongly
+  overlapping abstracts. They remain separate source records, with likely overlap
+  flagged rather than silently merged or counted as independent evidence.
+
+## Files and repeatable loading
+
+Private files, outside the course repository:
+
+- `C:/BSAD6153/planning/assessments/connections.json`: saved import batch.
+- `C:/BSAD6153/planning/assessments/work_connections.md`: readable explanations.
+- `C:/BSAD6153/planning/assessments/connections_load_snapshot.json`: rerun fingerprint.
+
+Run from the project folder:
+
+```powershell
+.\.venv\Scripts\python.exe ingest/load.py --connections C:/BSAD6153/planning/assessments/connections.json
+```
+
+The importer uses bound query parameters, checks both source abstracts, and skips
+stable unique connection keys. Keys do not depend on wording or batch name, so
+rephrasing or reimporting a relationship does not create another row. Existing
+rows, statuses, and user comments are not overwritten. Deliberate edits need an
+explicit update workflow; there is no automatic connection revision/history feature.
+
+Five offline validation tests passed, covering direction, symmetric duplicates,
+missing/changed source evidence, self-links, and AI-only scope. Live loading inserted
+60 connections; the second load inserted zero. Field verification matched the saved
+batch to both parents and all imported fields. A fingerprint across all five tables
+confirmed identical rows and timestamps before and after the rerun. Source counts
+remain 504 works, 1,516 author credits, and 481 assessments; personal notes remain empty.
+
+## Sync run fields and outcomes
+
+### Columns
+
+| Column | Meaning |
+|---|---|
+| run_id | UUID primary key generated once per invocation |
+| started_at / finished_at | Database timestamps; finished_at remains NULL if completion could not be recorded |
+| status | CHECK-constrained success, partial, or failed |
+| records_fetched | Work records returned across successful API responses, including candidates and repeated hits; not unique additions |
+| records_inserted / records_updated | Committed work rows, not authorships; zero on failure or preview |
+| error_message | Fixed, safe failure category; never raw exception text, connection strings, or API responses |
+| trigger | CHECK-constrained manual or schedule; supplied by --trigger |
+| dry_run | Distinguishes previews from live runs |
+| mode | discovery_only or targeted_refresh |
+| outcome | completed, preview, already_completed_today, unfinished, or rolled_back |
+| details | Selected numeric counters; previews include proposed insert/update counts |
+
+Author-credit counters are separate details and do not inflate work-update counts.
+On previews, those detail counts are proposals too. Awaiting AI assessment does
+not make metadata collection partial: model assessment is a separate future step.
+
+### Status and failure semantics
+
+- **success:** completed the operation, including a clearly identified same-day
+  no-op or preview. Neither no-ops nor previews advances reported freshness.
+- **partial:** a discovery search completed but found zero eligible new papers
+  within its search limits, so it missed the user's minimum-one target. It logs
+  zero inserts and exits nonzero. It can retain discovery progress; it is not
+  a half-written batch. Same-day no-op runs remain success, not partial.
+- **failed:** source/configuration/validation/database failure or interruption.
+  The data/progress transaction rolls back; committed change counts are zero.
+
+A failed/unfinished sentinel is committed before source work starts. Success
+history, library changes, and progress then commit in one transaction. If anything
+fails, the sentinel survives and is finalized separately with a safe error.
+During execution, or after a hard kill, status is conservatively failed and
+finished_at is NULL: the row has no confirmed outcome. Do not label that as a
+completed failure merely because the script is still working. SIGKILL or loss of
+database connectivity can prevent final counts/timestamps from being recorded.
+The script does not guess when an interrupted process stopped.
+
+If the database cannot be reached initially, no database row can be written;
+the process exits nonzero and prints a safe failure with its run ID, plus a local
+summary when the output folder is writable. Malformed CLI arguments/help are
+not sync runs. The table must exist before the script can log anything.
+
+Errors exclude exception messages entirely. Targeted-maintenance reasons remain
+outside sync_runs; only whitelisted counters enter its details. The reader role
+has SELECT and a SELECT RLS policy only. Run writes use the owner connection.

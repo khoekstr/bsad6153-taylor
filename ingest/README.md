@@ -1,19 +1,118 @@
 # ingest/
 
-## Milestone 3: daily sync (Part B)
+## Scheduled sync
 
-`python ingest/sync.py --dry-run` previews a bounded sync and rolls back all
-data/progress writes. Omit `--dry-run` to commit. It adds at most five papers per
-UTC day. When searches return an existing OpenAlex ID, the sync updates changed
-source metadata and author credits. Personal notes and ratings stay intact.
-Read [sync behavior and evidence](../docs/sync_implementation.md) and
-[editable search preferences](../docs/search_preferences.md) before running.
-Migration 005 and the sync_state reader grant are already applied locally.
-Part C now records each invocation in `sync_runs`; migration 006 and its reader
-grant are applied. Use `python scripts/status.py` for freshness and seven-day
-changes. Previews keep an audit row but no library/progress changes.
-[Run-history details](../docs/sync_runs.md). Scheduling and AI assessments remain
-separate steps; no schedule or model calls have been enabled.
+The workflow runs Mondays and Thursdays at 08:15 UTC. Each discovery run can add up to five eligible papers and refresh metadata on existing OpenAlex matches. Run `python ingest/sync.py --dry-run` to preview changes and `python scripts/status.py` to check the last completed run. A preview keeps an audit row and rolls back library changes.
+
+Edit [search_preferences.json](search_preferences.json) for the active topics and limits. Lower priority numbers run first. The fetcher sends general topic queries to OpenAlex and keeps personal notes private.
+
+## Controls
+
+- `max_additions`: 1 through 5; default 5. Code rejects values above 5.
+- `topics[].enabled`: set false to stop searching that topic.
+- `topics[].match_terms`: when paused, these phrases also exclude matching
+  titles/abstracts/topic labels from other searches and the fallback.
+- `excluded_terms`: phrases to exclude everywhere, regardless of active topics.
+- `topics[].priority`: lower numbers first. Change `query` to refine a search.
+- `max_pages_per_topic`: candidate pages per topic; default 2, at most 5.
+- `max_requests`: includes retries, default 40. Hitting the cap fails and rolls back.
+- `sync_filter_access`: `free` by default. Use `paid` only if an existing OpenAlex
+  plan supports updated-date filters; this setting does not purchase a plan.
+
+Paused-topic/excluded-term matching ignores case and punctuation but is lexical,
+not semantic: add synonyms yourself. Existing library records are never removed
+because a topic is paused. Discovery runs refresh source metadata on matching OpenAlex IDs.
+An early priority can fill all five slots; no equal-topic quota is imposed.
+
+## Fixed rules
+
+New records must be English and open access with a known, nonfuture publication
+date. No category or publication-year cutoff. Exclude existing OpenAlex IDs,
+normalized DOIs, and exact normalized titles, including matches to manual works.
+Title matching is conservative and may omit distinct versions with the same title.
+No existing records are merged or deleted by this duplicate check.
+
+Aim for five relevant additions. If none qualify, search all categories and take
+one eligible new paper. Outages, missing dates, exclusions, or the bounded search
+can still result in zero; the pipeline never fabricates a paper to meet a minimum.
+The page bound means "newest" is among eligible candidates inspected, not a claim
+of exhaustive search of the entire OpenAlex corpus.
+
+One successful discovery pass is allowed per UTC calendar day. Same-day reruns
+make no API requests or data edits, even if preferences change. Failed and dry
+runs do not consume the day. Reusing the preferences requires no new reading.
+
+
+## Discovery and source metadata updates
+
+Each successful run adds up to five new papers. When a result has a stored
+OpenAlex ID, the sync compares the source fields, abstract and author credits
+and saves substantive changes on the same work ID. These updates do not use
+new-paper slots. Changed abstracts are flagged for reassessment. Personal
+notes, ratings, favorites and manually maintained references are preserved.
+
+The database's `sync_state` row holds the last successful discovery start time,
+completed UTC day, discovery cursors, preference hash, added IDs and latest counts.
+These are progress markers; Part C now separately records per-run history in
+[sync_runs](../docs/schema.md#sync-run-fields-and-outcomes).
+Old refresh-cursor fields, if present, are ignored; no rotating refresh is used.
+
+OpenAlex restricts source-created/updated-date filters to paid sync plans.
+Free discovery examines recent results and resumes older candidate pages, so
+older publications remain eligible without claiming complete newly-indexed
+coverage. Optional paid mode uses an inclusive source-update filter to discover
+new candidates and changes to existing records within the searched pages.
+Papers outside those pages can be refreshed explicitly by ID.
+
+## Rare, explicit maintenance
+
+Refreshing one specific article on demand requires both its exact OpenAlex ID and a reason:
+
+```powershell
+python ingest/sync.py --refresh-id https://openalex.org/W123 --reason "Check a reported source correction" --dry-run
+```
+
+W123 above is a placeholder: use an actual existing ID. This command fetches only
+that one article. Omit --dry-run only when deliberately applying that correction.
+There is no automatic refresh triggered by viewing/using an article. Missing IDs
+or missing reasons fail before API requests. Missing source responses leave the
+stored article untouched. The reason is saved in a separate refresh:<ID> state
+row and local summary; it is not sent to OpenAlex. Maintenance does not consume
+or advance the daily discovery allowance/watermark.
+
+Sources checked November 11, 2026:
+- [OpenAlex filtering](https://help.openalex.org/api/filtering/)
+- [Cursor paging](https://help.openalex.org/api/paging/)
+- [Sorting](https://help.openalex.org/api/sorting/)
+
+## Data ownership and transactions
+
+New OpenAlex candidates -> shared `load.prepare_record` validation -> works insert
+by openalex_id -> author-credit inserts -> sync_state. Both scheduled discovery and targeted maintenance
+uses works upserts and author-credit reconciliation.
+Abstract word positions become text. Incomplete author credits are omitted with
+a warning and retained in raw metadata. Author ordering is source order.
+
+For existing OpenAlex works, `ON CONFLICT ... DO UPDATE ... WHERE ... IS DISTINCT FROM` avoids firing update
+triggers on identical values. Comparison includes source fields and raw metadata,
+except transport-only updated_date and search relevance_score. The old raw
+updated_date remains if that is the only difference. Real changes stamp
+last_updated_at; the existing trigger preserves first_seen_at.
+
+When authorship changes, changed author positions are temporarily
+cleared to avoid unique-order conflicts and obsolete source credits are removed.
+Notes, user ratings, uploads, AI assessments, and connections are preserved.
+Changed abstracts are listed in the targeted maintenance result for reassessment;
+no AI assessment is automatically regenerated or represented as current.
+
+One transaction covers all source writes and progress advancement; an advisory
+transaction lock rejects concurrent syncs. Any fetch, validation, or DB failure
+rolls back the run. Retrying starts from the last committed state. Network calls
+are bounded by timeouts, five attempts, request cap, exponential backoff, and
+Retry-After; requested waits over 60 seconds or exhausted allowance fail cleanly.
+Exit status is nonzero on failure. Errors do not print credentials/response bodies.
+Ignored `data/raw/sync_*/` retains downloaded responses and local run summaries.
+
 
 ## Part C: run the database load
 
@@ -43,7 +142,7 @@ counts; the second identical run should insert zero rows. It does not generate A
 assessments or populate personal notes. Saved AI connection suggestions can also be
 imported using the command below. Private assessment data remains
 outside the public course repository. The completed pass contains 481 assessments;
-23 works lack usable abstracts. See `docs/assessment_process.md` for coverage,
+23 works lack usable abstracts. See [details](../docs/data_dictionary.md#original-ai-assessment-coverage-and-imports) for coverage,
 rating interpretation, and the proposed weekly workflow.
 
 For the completed connection batch:

@@ -205,3 +205,72 @@ Immediate golden recheck time: **2026-11-14T14:08:08.385266-06:00**.
 - `6d7694e8-100b-42ba-8998-41ca43d9ffad`: mode `discovery_only`; error_message `None`; details `{"abstracts_changed": 0, "assessment_pending": 1, "authorships_inserted": 2, "authorships_removed": 0, "authorships_updated": 0, "requests": 2}`.
 - `e7077740-e5d8-4398-9c7d-1ecb6203136a`: mode `targeted_refresh`; error_message `None`; details `{"abstracts_changed": 0, "authorships_inserted": 0, "authorships_removed": 0, "authorships_updated": 0, "requests": 2}`.
 - `9526463a-d3f1-49d7-83e7-214ff638d1c5`: mode `targeted_refresh`; error_message `None`; details `{"abstracts_changed": 0, "authorships_inserted": 0, "authorships_removed": 0, "authorships_updated": 0, "requests": 2}`.
+
+## November 12 run-history verification
+
+November 12, 2026: seven PostgreSQL tests used connection-local temporary tables.
+They verified success and separate no-op rows, failure rollback with a retained
+safe log, dry-run zero committed counts, partial empty search, interruption,
+the status CHECK constraint, and exclusion of old runs from seven-day totals.
+The original discovery/retry offline tests also passed.
+
+Permission check as app_reader:
+
+```text
+SELECT count(*) FROM public."sync_runs";
+  SELECT succeeded; rows: 0
+DELETE FROM public."sync_runs" WHERE false;
+  permission denied (SQLSTATE 42501) [expected]
+INSERT INTO public."sync_runs" ("status") SELECT "status" FROM public."sync_runs" WHERE false;
+  permission denied (SQLSTATE 42501) [expected]
+[ok] All 7 tables readable; INSERT and DELETE denied; no changes committed.
+```
+
+Before the live preview, predicted up to five proposed additions, no existing
+article updates, and zero committed changes. The preview's audit row is retained;
+the library and discovery progress are rolled back. See its actual result below.
+
+Observed preview run `0a968845-91fd-40b3-a16e-880b4a8bd6ed`:
+started 2026-11-12 14:14:08.784947 UTC, finished 14:14:18.198337 UTC;
+status success, trigger manual, dry_run true, outcome preview.
+Two requests fetched 200 candidates. Proposed: 5 works and 16 author credits;
+0 work updates. Committed: 0 inserted, 0 updated. The reader status report returned
+one preview, zero live successes, zero seven-day committed work changes, and NULL
+live discovery/change timestamps. No earlier run evidence was backfilled.
+
+## Historical discovery previews and verification
+
+Before the discovery-only correction
+
+The superseded rotating-refresh preview (no longer the default) recorded: predicted 5 inserted and 0-100 updated existing works;
+the precise update count was unknown until current metadata was compared.
+Observed: 5 proposed inserts, 99 updates, 4 changed abstracts, 15 author-credit
+inserts, 1 author-credit update, 0 removed credits, 0 missing source works.
+Three requests fetched 300 candidate/refresh records. All writes rolled back.
+The large update count includes changes in raw metadata, not just paper titles.
+The user rejected routine metadata review after this preview. None of those 99
+updates was committed. Existing articles now remain untouched during daily runs.
+
+Offline tests and connection-local temporary-table PostgreSQL tests cover:
+five-addition limit, hard filters, duplicates, priority/paused topics, fallback,
+cursor reuse, insertion, unchanged replay including timestamps,
+source changes, author swaps, rollback, dry run, and same-day no-op rerun.
+The existing fetch tests exercise 429/5xx/network retries and bounded failure.
+
+Predictions for fixture DB tests: first insert = 1/0; identical replay = 0/0;
+changed source = 0/1; invalid second record = 0 committed parents/children;
+same-day sync rerun = 0 API calls and 0/0. All were observed.
+These Part B tests are not evidence of scheduled runs. Part C subsequently added
+run history; see the November 12 run-history verification above.
+
+New table grant verified as app_reader: SELECT sync_state succeeded (0 rows);
+INSERT and DELETE both returned permission denied (SQLSTATE 42501).
+
+## Verification of the revised policy
+
+Regression tests cover an existing article returned twice alongside a new paper.
+Expected: one update, one addition, a stable work ID, refreshed credits, and
+an assessment-stale marker for the changed abstract.
+A separate test checks that deliberate maintenance requires a reason and an
+existing ID, requests only that ID, and leaves discovery progress untouched.
+No live source refresh or library mutation is needed for these tests.
