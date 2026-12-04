@@ -24,6 +24,10 @@ The owner and signed-in instructors can submit a question to OpenAI. Each reques
 
 Render hosts the website, Supabase stores the project's data, and Google provides sign-in. These providers process information needed to deliver their services. Public research links take you to external sites with their own privacy practices. The current app displays saved AI assessments and does not make LLM calls when you browse or save notes. Google identity information and private notes are not displayed in the public research views or sent to an LLM by these features.
 
+### Owner assessment runs
+
+The owner can send selected articles’ stored source passages and the research questions to OpenAI for a proposed reading assessment. The app saves private run traces, evidence, and review decisions in PostgreSQL. Acceptance publishes the AI assessment. The separate manual OpenAlex button uses the discovery pipeline to find articles.
+
 ### Questions and deletion requests
 
 Contact Kara Taylor at taylor.kara25@gmail.com with questions or requests to remove notebook data. You can also revoke this app's Google access in your Google Account settings. Revoking Google access does not itself delete notebook entries.

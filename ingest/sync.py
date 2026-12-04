@@ -203,7 +203,7 @@ def upsert_rows(conn, records, *, allow_updates=False):
     return counts
 
 
-def synchronize(conn, client, plan, *, dry_run=False, now=None):
+def synchronize(conn, client, plan, *, dry_run=False, now=None, extra_discovery=False):
     now = now or datetime.now(timezone.utc)
     # UTC defines the pipeline day consistently on Windows and GitHub runners.
     today = now.date()
@@ -214,7 +214,7 @@ def synchronize(conn, client, plan, *, dry_run=False, now=None):
             raise RuntimeError('Another sync is running')
         row = conn.execute('SELECT state FROM sync_state WHERE pipeline=%s FOR UPDATE', (PIPELINE,)).fetchone()
         state = deepcopy(row[0]) if row else {}
-        if state.get('last_completed_day') == today.isoformat():
+        if not extra_discovery and state.get('last_completed_day') == today.isoformat():
             return {'status': 'already_completed_today', 'records_fetched': 0,
                     'records_inserted': 0, 'records_updated': 0, 'dry_run': dry_run}
         if state.get('preferences_sha256') != fingerprint(plan) or plan['sync_filter_access'] == 'paid':
@@ -281,6 +281,7 @@ def main():
     parser.add_argument('--refresh-id', help='Explicitly refresh ONE existing full OpenAlex work ID')
     parser.add_argument('--reason', help='Required for targeted refresh; stored locally, not sent to OpenAlex')
     parser.add_argument('--trigger', choices=('manual','schedule'), default='manual')
+    parser.add_argument('--extra-discovery', action='store_true', help='Owner-requested additional discovery batch')
     args = parser.parse_args()
     if bool(args.refresh_id) != bool(args.reason and args.reason.strip()):
         parser.error('--refresh-id and a nonempty --reason must be supplied together')
@@ -307,7 +308,7 @@ def main():
             client.stats = stats
             if args.refresh_id:
                 return refresh_one(conn, client, args.refresh_id, args.reason, dry_run=args.dry_run)
-            return synchronize(conn, client, plan, dry_run=args.dry_run)
+            return synchronize(conn, client, plan, dry_run=args.dry_run, extra_discovery=args.extra_discovery)
 
         with psycopg.connect(url, connect_timeout=15, autocommit=True) as conn:
             result = run_logged(conn, lambda: operation(conn), stats=stats,

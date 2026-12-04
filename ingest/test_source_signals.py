@@ -39,7 +39,9 @@ class SourceSignalTests(unittest.TestCase):
     def test_simplified_and_legacy_imports_remain_idempotent(self):
         import hashlib
         from ingest.load import load_assessments
-        upsert_rows(self.conn, [work()])
+        record = work()
+        record['abstract_inverted_index'] = {'Evidence': [0]}
+        upsert_rows(self.conn, [record])
         assessment = dict(categories=['Learning'], value_rating=4, value_reason='Relevant',
                           summary='Finding.', relevance_reason='Fits interests', review_basis='abstract',
                           assessment_context='Test', assessment_reason='Initial', model_used='test')

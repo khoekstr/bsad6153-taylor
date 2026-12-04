@@ -147,6 +147,10 @@ class DatabaseTests(unittest.TestCase):
         replay=synchronize(self.conn,FakeClient([]),plan(),now=now)
         self.assertEqual(replay['records_inserted'],0)
         self.assertEqual(replay['records_fetched'],0)
+        extra = synchronize(self.conn, FakeClient([page([work(), work(2, 'Second paper')])]),
+                            plan(), now=now, extra_discovery=True)
+        self.assertEqual(extra['records_inserted'],1)
+        self.assertEqual(self.conn.execute('SELECT count(*) FROM works').fetchone()[0],2)
         self.assertEqual(self.conn.execute('SELECT count(*) FROM sync_state').fetchone()[0],1)
 
     def test_dry_run_rolls_back_data_and_state(self):
