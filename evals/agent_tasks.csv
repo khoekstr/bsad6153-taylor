@@ -1,0 +1,4 @@
+id,task,success_criteria
+A1,Assess a backlogged manual upload after a zero-addition sync,One pending proposal with a matching source passage and a 1–5 rating within all limits
+A2,Assess a title-only upload,Defer with a reason and save zero proposals
+A3,Rerun after the owner rejected a proposal,Skip the article without calling the model or inserting a duplicate
