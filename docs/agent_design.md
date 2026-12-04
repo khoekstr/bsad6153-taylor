@@ -14,4 +14,69 @@ Build the review summary from saved database records. Show how many works were a
 
 The agent may write run traces to `agent_runs` and insert pending rows into `agent_proposals`. A separately authorized review process records the reviewer’s decision and applies each accepted proposal to `work_assessments` once, in the same transaction as acceptance. Rejection closes the proposal. Personal `reading_notes` stay untouched throughout.
 
-**Suggested limits, pending confirmation.** Allow up to 8 steps, $0.10, and 120 seconds per article run, with a shared $5 monthly cap. Check remaining capacity before each step and reserve spend across concurrent runs. On exhaustion, stop, record the deferral, and leave the article eligible when budget is available.
+**Approved limits.** Allow up to 8 steps, $0.10, and 120 seconds per article run, with a shared $5 monthly cap. Check remaining capacity before each step and reserve spend across concurrent runs. On exhaustion, stop, record the deferral, and leave the article eligible when budget is available.
+
+## Part B — Database role proof
+
+For an existing database, apply `db/migrations/015_agent_tables.sql` once, then run `db/roles.sql` as the owner. A fresh database uses `db/schema.sql` followed by `db/roles.sql`. Set the `agent_writer` password in the Supabase SQL editor and store its connection string in `AGENT_DATABASE_URL`.
+
+These transcripts come from an isolated PostgreSQL 17 database with the project schema, grants, and row-level policies applied. Each session connected directly as the named login. The agent created fixture run 1 and proposal 1 using the allowed columns. PostgreSQL generated both IDs and returned `pending`. Each permission test ran in its own transaction. SQLSTATE `42501` means insufficient privilege.
+
+### Connected as agent_writer
+
+```text
+SELECT session_user, current_user;
+agent_writer|agent_writer
+BEGIN;
+BEGIN
+DELETE FROM public.works WHERE work_id = 1;
+ERROR:  permission denied for table works
+\echo SQLSTATE :SQLSTATE
+SQLSTATE 42501
+ROLLBACK;
+ROLLBACK
+BEGIN;
+BEGIN
+UPDATE public.agent_proposals SET status = 'accepted' WHERE proposal_id = 1;
+ERROR:  permission denied for table agent_proposals
+\echo SQLSTATE :SQLSTATE
+SQLSTATE 42501
+ROLLBACK;
+ROLLBACK
+BEGIN;
+BEGIN
+INSERT INTO public.agent_proposals (run_id, content, evidence, status)
+VALUES (1, '{}', '{}', 'accepted');
+ERROR:  permission denied for table agent_proposals
+\echo SQLSTATE :SQLSTATE
+SQLSTATE 42501
+ROLLBACK;
+ROLLBACK
+```
+
+### Connected as app_reader
+
+The second transaction exercises the permitted review on the same row. The final query checks its status after rollback.
+
+```text
+SELECT session_user, current_user;
+app_reader|app_reader
+BEGIN;
+BEGIN
+UPDATE public.agent_proposals SET content = '{}' WHERE proposal_id = 1;
+ERROR:  permission denied for table agent_proposals
+\echo SQLSTATE :SQLSTATE
+SQLSTATE 42501
+ROLLBACK;
+ROLLBACK
+BEGIN;
+BEGIN
+UPDATE public.agent_proposals SET status = 'accepted', reviewed_at = now(), reviewer_note = 'test'
+WHERE proposal_id = 1 RETURNING status;
+accepted
+UPDATE 1
+ROLLBACK;
+ROLLBACK
+SELECT status FROM public.agent_proposals WHERE proposal_id = 1;
+pending
+```
