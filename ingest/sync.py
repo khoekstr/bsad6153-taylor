@@ -24,6 +24,7 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from ingest.ai_scope import record_has_ai_evidence
 from ingest.fetch import Client, FetchError, normalized, write_json
 from ingest.load import prepare_record, abstract_text
 from ingest.run_history import run_logged
@@ -79,6 +80,8 @@ def blocked(record, plan):
 
 def eligible(record, plan, today):
     if record.get('language') != 'en' or (record.get('open_access') or {}).get('is_oa') is not True:
+        return False
+    if not record_has_ai_evidence(record):
         return False
     published = record.get('publication_date')
     return bool(published and date.fromisoformat(published) <= today and not blocked(record, plan))
@@ -136,9 +139,6 @@ def discover(client, known, state, plan, today):
     for topic in sorted(plan['topics'], key=lambda t: (t['priority'], t['query'])):
         if topic['enabled'] and len(chosen) < plan['max_additions']:
             query_topic(topic['query'], plan['max_additions'])
-    if not chosen:
-        # The any-category fallback supplies one, not five unrelated fillers.
-        query_topic(None, 1)
     return [*chosen, *revisited.values()]
 
 

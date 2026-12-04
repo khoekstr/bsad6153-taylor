@@ -17,6 +17,7 @@ def response(status=200, payload=None, headers=None):
 
 def work(identifier, title="Example"):
     return {"id": f"https://openalex.org/W{identifier}", "display_name": title,
+            "abstract_inverted_index": {"artificial": [0], "intelligence": [1]},
             "authorships": [{"author": {"id": "https://openalex.org/A1"}}]}
 
 

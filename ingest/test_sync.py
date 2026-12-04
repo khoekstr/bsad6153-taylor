@@ -16,7 +16,7 @@ def work(number=1, title='Example paper', authors=(1, 2)):
     return {'id': f'https://openalex.org/W{number}', 'display_name': title,
             'type': 'article', 'publication_date': '2026-11-01', 'publication_year': 2026,
             'language': 'en', 'open_access': {'is_oa': True},
-            'abstract_inverted_index': {'Evidence': [0]},
+            'abstract_inverted_index': {'artificial': [0], 'intelligence': [1]},
             'authorships': [{'author': {'id': f'https://openalex.org/A{a}', 'display_name': f'Author {a}'}}
                            for a in authors], 'updated_date': '2026-11-01T00:00:00'}
 
@@ -57,13 +57,13 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual([r['id'] for r in chosen if r['id'] not in known], [f'https://openalex.org/W{i}' for i in [9,8,7,6,11]])
         self.assertEqual([r['id'] for r in chosen if r['id'] in known], list(known))
 
-    def test_fallback_one_and_excluded_terms(self):
+    def test_empty_search_does_not_fall_back(self):
         p = plan()
         p['excluded_terms'] = ['parenting']
         c = FakeClient([page([]), page([work(1,'AI parenting'),work(2,'Biology')])])
         result = discover(c, {}, {}, p, datetime(2026,11,11).date())
-        self.assertEqual([r['id'] for r in result], ['https://openalex.org/W2'])
-        self.assertNotIn('search', c.calls[-1])
+        self.assertEqual(result, [])
+        self.assertEqual(len(c.calls), 1)
 
     def test_priority_before_date_and_paused_query(self):
         p = plan()
@@ -73,17 +73,17 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len(c.calls),1)
         self.assertEqual(c.calls[0]['search'],'AI learning')
 
-    def test_paused_subject_excluded_from_fallback(self):
+    def test_all_topics_paused_adds_nothing(self):
         p=plan()
         p['topics']=[{'query':'AI parenting','priority':1,'enabled':False,'match_terms':['parenting']}]
         chosen=discover(FakeClient([page([work(1,'Parenting tools'),work(2,'Biology')])]),{}, {},p,datetime(2026,11,11).date())
-        self.assertEqual([r['id'] for r in chosen],['https://openalex.org/W2'])
+        self.assertEqual(chosen, [])
 
     def test_backfill_cursor_resumed(self):
         state={'discovery_cursors':{'AI learning':'saved'}}
         c=FakeClient([page([],None),page([work()],None)])
-        # An empty recent page exhausts that search; fallback then supplies one.
-        self.assertEqual(len(discover(c,{},state,plan(),datetime(2026,11,11).date())),1)
+        # An empty search stays empty; no unrelated fallback.
+        self.assertEqual(len(discover(c,{},state,plan(),datetime(2026,11,11).date())),0)
         self.assertEqual(state['discovery_cursors']['AI learning'],'*')
         c=FakeClient([page([work()], 'recent'),page([work(2)], 'older')])
         state={'discovery_cursors':{'AI learning':'saved'}}

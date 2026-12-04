@@ -4,6 +4,8 @@ After a sync or manual article entry succeeds, a background job checks the new a
 
 ## One run per eligible article
 
+AI relevance applies to every intake path and backlog item. Honor prior scope decisions. Skip excluded works and require a concrete AI connection in the source before proposing an assessment for an unreviewed work. If the evidence is unclear, defer for review. A personal interest or search topic alone cannot establish eligibility. Older articles can qualify.
+
 1. **Check eligibility.** Resolve the intake record to its canonical work. Skip duplicate records, works with an existing assessment, and works with a pending, accepted, or rejected proposal. Retain rejection history. Overlapping triggers and retries must claim the same work only once and allow at most one pending proposal.
 2. **Check evidence.** Read the work’s stored metadata and available abstract, excerpt, or full text alongside the research questions. If metadata is missing, use the remaining evidence and identify the gap. If the work cannot be identified or the evidence cannot support an assessment, log the reason and defer until the missing material becomes available.
 3. **Draft for review.** Insert a pending proposal with its category, a short article summary, the research question it serves and why, a predicted personal value rating (1–5), and the reason for that rating. Estimate reading time from the article’s word count and record the assumed reading pace. Use **unknown** when length evidence is insufficient. Cite the supporting passage or field and identify its source. Link the proposal to the work and run so the reviewer can trace the inputs, decisions, and outcome.

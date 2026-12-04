@@ -322,7 +322,7 @@ performed to prepare this documentation.
    matching and titles for deduplication, and normalizes DOI case/prefixes for
    duplicate detection. It compares source IDs, DOIs, and titles against stored
    works, sorts candidates by publication date and ID, and adds up to five. If
-   preferred searches produce none, the fallback can add one eligible paper.
+   preferred searches produce no matches with AI evidence in the title or abstract, it adds zero.
    These matching transformations do not rewrite the saved title or raw DOI.
 3. **Selected work to `works`:** shared `ingest/load.py:prepare_record` validates
    work IDs, nonblank titles, types, dates, years, and abstract positions. It parses
