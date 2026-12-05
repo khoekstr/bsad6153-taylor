@@ -52,7 +52,7 @@ def run_logged(conn, operation, *, stats, trigger='manual', dry_run=False,
             # provider text never enter the audit details.
             details = {key: value for key, value in result.items()
                        if key in ('authorships_inserted','authorships_updated','authorships_removed',
-                                  'abstracts_changed','assessment_pending','requests')
+                                  'abstracts_changed','assessment_pending','requests','skipped_no_text','source_lookup_limit')
                        and type(value) is int}
             if dry_run:
                 details.update(proposed_records_inserted=result.get('records_inserted', 0),

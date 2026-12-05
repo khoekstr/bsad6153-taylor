@@ -4,14 +4,14 @@ The preview database is PostgreSQL 17 in container `bsad6153-m6-preview`, bound 
 
 ## Try the workflow
 
-The Milestone 6 preview runs on localhost:8502 alongside the existing preview on port 8501. Google sign-in is configured for localhost:8501. Use the same browser and hostname for both. If Google returns you to port 8501, reopen port 8502 after sign-in. To restart the Milestone 6 preview from this checkout in PowerShell:
+The Milestone 6 preview and the Google sign-in callback both use localhost:8501. To restart the Milestone 6 preview from this checkout in PowerShell:
 
 ```powershell
-& ..\bsad6153-taylor\.venv\Scripts\python.exe -m streamlit run app/streamlit_app.py --server.address 127.0.0.1 --server.port 8502
+& ..\bsad6153-taylor\.venv\Scripts\python.exe -m streamlit run app/streamlit_app.py --server.address 127.0.0.1 --server.port 8501
 ```
 
-1. Open http://localhost:8502 with the notebook owner’s Google session. Open **Agent**.
-2. **Sync OpenAlex now** requests an extra discovery batch, even if the regular sync already ran today. Its result reports the number actually added. **Run agent** assesses the backlog independently.
+1. Open http://localhost:8501 with the notebook owner’s Google session. Open **AI Assessment Agent**.
+2. **Retrieve articles from OpenAlex** requests an extra discovery batch, even if the regular sync already ran today. Its result reports the number actually added. Select ready articles and click **Assess selected** to assess them independently.
 3. Inspect the saved run and expand its trace. Compare each quoted passage and work ID with the pending proposal. Accept one proposal and reject another with a note. Refresh to confirm the decisions persist and rerun to check that reviewed works are skipped.
 4. In the local database, compare the decision and the published row. The query uses the proposal’s stable publication key, so older assessments do not affect the count.
 

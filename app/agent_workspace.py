@@ -3,13 +3,16 @@ import os
 import subprocess
 import sys
 import json
+import psycopg
+from ingest.source_evidence import usable
 
 import streamlit as st
 if __package__:
-    from . import assessment_agent as agent, library_access as access
+    from . import assessment_agent as agent, library_access as access, article_intake
 else:
     import assessment_agent as agent
     import library_access as access
+    import article_intake
 
 
 def require_owner():
@@ -37,21 +40,107 @@ def review(pid, decision, note):
             WHERE proposal_id=%s AND status='pending' RETURNING status""",(decision,note.strip() or None,pid)).fetchone()
 
 
+def add_form():
+    with st.expander("Add my own article"):
+        mode = st.radio("Article source", ["Paste a link","Upload a PDF"], horizontal=True)
+        link = st.text_input("Article link") if mode=="Paste a link" else ""
+        upload = st.file_uploader("Article PDF",type="pdf") if mode=="Upload a PDF" else None
+        identity = (mode,link,getattr(upload,"file_id",None))
+        if identity != st.session_state.get("article_input"):
+            st.session_state.pop("article_preview",None)
+            st.session_state["article_input"] = identity
+        if st.button("Preview article",disabled=not (link or upload)):
+            try:
+                item = article_intake.preview(link,upload)
+                st.session_state["article_preview"] = item
+                st.session_state["article_title"] = item["title"]
+                st.session_state["article_doi"] = item.get("doi") or ""
+                st.session_state["article_openalex"] = item.get("openalex") or ""
+            except Exception:
+                st.session_state.pop("article_preview",None)
+                st.warning("Could not retrieve a readable passage. Nothing was added.")
+        item = st.session_state.get("article_preview")
+        if item:
+            title = st.text_input("Title",key="article_title")
+            st.text_area("Source text preview",item["excerpt"],disabled=True)
+            doi = st.text_input("DOI (if known)",key="article_doi")
+            oa = st.text_input("OpenAlex work URL (if known)",key="article_openalex")
+            if st.button("Add to assessment queue"):
+                try:
+                    article_intake.add(item,title,doi,oa)
+                    st.session_state.pop("article_preview")
+                    st.session_state["agent_review_notice"] = "Article added to the assessment queue."
+                    st.rerun()
+                except ValueError as error:
+                    st.warning(str(error))
+
+
 def workspace():
     require_owner()
-    st.subheader("Article assessment")
+    st.subheader("Articles pending assessment")
     notice = st.session_state.pop("agent_review_notice", None)
     if notice:
         st.success(notice)
-    if st.button("Sync OpenAlex now"):
+    try:
+        with agent.connection("app_reader") as db:
+            rows = db.execute("""SELECT work_id,title,source,left(abstract,6000) AS abstract,
+                left(raw->>'excerpt',6000) AS excerpt,left(raw->>'full_text',6000) AS full_text
+                FROM public.works w WHERE ai_scope IS DISTINCT FROM 'excluded'
+                AND NOT EXISTS (SELECT FROM public.agent_proposals p WHERE p.work_id=w.work_id)
+                AND NOT EXISTS (SELECT FROM public.work_assessments a WHERE a.work_id=w.work_id)
+                ORDER BY first_seen_at,work_id""").fetchall()
+    except (psycopg.Error,RuntimeError):
+        st.error("Couldn’t load the assessment queue. Check the database connection.")
+        if st.button("Retry"):
+            st.rerun()
+        return
+    selected, titles = [], {}
+    ready = {r["work_id"] for r in rows if any(usable(r[k]) for k in ("abstract","excerpt","full_text"))}
+    st.write(f"{len(ready)} ready to assess." if ready else "No articles pending assessment.")
+    for row in rows:
+        wid = row["work_id"]
+        titles[wid] = row["title"]
+        source = "OpenAlex" if row["source"]=="openalex" else "Your library"
+        basis = ("Abstract available" if usable(row["abstract"]) else "Article text available"
+                 if wid in ready else "Older record without source text")
+        if st.checkbox(row["title"],key=f"article-select-{wid}",help=f"{source} · {basis}"):
+            selected.append(wid)
+        st.caption(f"{source} · {basis}")
+    if ready:
+        st.write("Would you like the AI Assessment Agent to assess the selected articles?")
+        if st.button("Assess selected",disabled=not selected or not set(selected)<=ready):
+            require_owner()
+            message = st.empty()
+            agent.run(lambda event: message.text(event["action"]), selected_ids=selected)
+            st.rerun()
+    if selected and st.button("Delete selected"):
+        st.session_state["article_delete_confirm"] = {wid:titles[wid] for wid in selected}
+    confirmation = st.session_state.get("article_delete_confirm")
+    if confirmation:
+        st.warning("Delete these articles from your library? Future OpenAlex syncs will skip their known IDs and DOIs. This cannot be undone.")
+        for title in confirmation.values():
+            st.text(title)
+        if st.button("Cancel deletion"):
+            st.session_state.pop("article_delete_confirm")
+            st.rerun()
+        if st.button(f"Confirm deletion of {len(confirmation)} article(s)"):
+            try:
+                article_intake.remove(list(confirmation))
+                st.session_state.pop("article_delete_confirm")
+                st.session_state["agent_review_notice"] = "Selected articles deleted."
+                st.rerun()
+            except (ValueError,psycopg.IntegrityError):
+                st.warning("Deletion canceled. A selected article changed or has linked library records.")
+    if st.button("Retrieve articles from OpenAlex"):
         with st.spinner("Checking OpenAlex for eligible articles…"):
             result = sync_openalex()
-        st.write("Discovery",result.get("run_status",result.get("status")),
-                 "· Articles added",result.get("committed_records_inserted",0))
-    if st.button("Run agent"):
-        require_owner()
-        message = st.empty()
-        agent.run(lambda event: message.text(event["action"]))
+        st.session_state["agent_review_notice"] = (
+            f"Discovery {result.get('run_status',result.get('status'))} · "
+            f"{result.get('committed_records_inserted',0)} added · "
+            f"{result.get('skipped_no_text',0)} skipped without readable text · "
+            f"{result.get('source_lookup_limit',0)} skipped at retrieval limit")
+        st.rerun()
+    add_form()
     with agent.connection("app_reader") as db:
         run_ids = [r["run_id"] for r in db.execute("SELECT run_id FROM public.agent_runs ORDER BY run_id DESC")]
         selected = st.selectbox("Saved run", run_ids) if run_ids else None
@@ -93,6 +182,8 @@ def workspace():
             st.write("Source evidence")
             st.caption(f"Work {item['work_id']} · {evidence.get('field','')} · Trace entry {evidence.get('source_step','')}")
             st.text(evidence.get("passage",""))
+            if evidence.get("source_url"):
+                st.text(evidence["source_url"])
             note=st.text_input("Optional review note",key=f"proposal-note-{pid}")
             for label,status in (("Accept","accepted"),("Reject","rejected")):
                 if st.button(label,key=f"{status}-{pid}"):

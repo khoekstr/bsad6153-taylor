@@ -16,7 +16,8 @@ def work(number=1, title='Example paper', authors=(1, 2)):
     return {'id': f'https://openalex.org/W{number}', 'display_name': title,
             'type': 'article', 'publication_date': '2026-11-01', 'publication_year': 2026,
             'language': 'en', 'open_access': {'is_oa': True},
-            'abstract_inverted_index': {'artificial': [0], 'intelligence': [1]},
+            'abstract_inverted_index': {word:[i] for i,word in enumerate(
+                'We study artificial intelligence tutoring feedback in classroom settings and compare student outcomes'.split())},
             'authorships': [{'author': {'id': f'https://openalex.org/A{a}', 'display_name': f'Author {a}'}}
                            for a in authors], 'updated_date': '2026-11-01T00:00:00'}
 
@@ -119,7 +120,7 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.conn.execute('SELECT last_updated_at FROM works').fetchone()[0],stamp)
         with self.conn.transaction():
             changed=work(title='Changed',authors=(2,1,3))
-            changed['abstract_inverted_index']={'New':[0]}
+            changed['abstract_inverted_index']['New']=[13]
             counts=upsert_rows(self.conn,[changed],allow_updates=True)
         self.assertEqual(counts['records_updated'],1)
         self.assertEqual(counts['abstracts_changed'],1)
@@ -179,7 +180,7 @@ class DatabaseTests(unittest.TestCase):
             upsert_rows(self.conn, [work()])
         work_id = self.conn.execute('SELECT work_id FROM works').fetchone()[0]
         changed = work(title='Changed source', authors=(2,))
-        changed['abstract_inverted_index'] = {'Updated': [0]}
+        changed['abstract_inverted_index']['Updated'] = [13]
         client = FakeClient([page([changed, changed, work(2, 'New paper')])])
         result = synchronize(self.conn, client, plan(), now=datetime(2026,11,12,12,tzinfo=timezone.utc))
         self.assertEqual(result['records_updated'], 1)
@@ -187,7 +188,7 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(result['assessment_pending'], 1)
         self.assertEqual(result['abstract_changed_ids'], [changed['id']])
         self.assertEqual(self.conn.execute('SELECT title,abstract FROM works WHERE work_id=%s', (work_id,)).fetchone(),
-                         ('Changed source', 'Updated'))
+                         ('Changed source', 'We study artificial intelligence tutoring feedback in classroom settings and compare student outcomes Updated'))
         self.assertEqual(self.conn.execute('SELECT count(*) FROM authorships WHERE work_id=%s', (work_id,)).fetchone()[0], 1)
 
     def test_refresh_requires_target_reason_and_preserves_discovery_state(self):

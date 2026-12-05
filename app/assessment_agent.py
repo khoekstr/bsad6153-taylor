@@ -12,6 +12,7 @@ from openai import OpenAI
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from ingest.ai_scope import has_ai_evidence
+from ingest.source_evidence import usable
 from scripts.estimate_reading_time import estimate
 
 if __package__:
@@ -45,7 +46,7 @@ SAVE = dict(type="function", name="save_proposal", description="Save a grounded 
                 "content": object_schema({key: ({"type": "integer"} if key == "value_rating" else
                     {"type": "string", "enum": CATEGORIES} if key == "category" else STRING) for key in FIELDS}),
                 "evidence": object_schema({"work_id": {"type": "integer"}, "field": {"type": "string",
-                    "enum": ["title", "abstract", "excerpt", "full_text"]}, "passage": STRING})}))
+                    "enum": ["abstract", "excerpt", "full_text"]}, "passage": STRING})}))
 
 @contextmanager
 def connection(role):
@@ -62,6 +63,7 @@ def connection(role):
 
 SOURCE = """SELECT work_id, left(title,1000) AS title, left(abstract,6000) AS abstract,
     left(raw->>'excerpt',6000) AS excerpt, left(raw->>'full_text',6000) AS full_text,
+    coalesce(nullif(raw->>'evidence_url',''),source_url) AS evidence_url,
     jsonb_build_object('first_page',left(raw#>>'{biblio,first_page}',6),
         'last_page',left(raw#>>'{biblio,last_page}',6)) AS biblio
     FROM public.works WHERE work_id=%s AND ai_scope IS DISTINCT FROM 'excluded'"""
@@ -90,13 +92,13 @@ def save_proposal(db, run_id, article, arguments, source_step):
         or not 0 < len(content[k].strip()) <= 3000 for k in FIELDS if k != "value_rating")):
         raise ValueError("Invalid assessment fields")
     if (set(ev) != {"work_id","field","passage"} or type(ev["work_id"]) is not int
-        or ev["work_id"] != article["work_id"] or ev["field"] not in ("abstract","excerpt","full_text","title")
+        or ev["work_id"] != article["work_id"] or ev["field"] not in ("abstract","excerpt","full_text")
         or not isinstance(ev["passage"],str) or len(ev["passage"].strip()) < 20):
         raise ValueError("Invalid evidence ID, field or passage")
     current = db.execute(SOURCE, (ev["work_id"],)).fetchone()
     if not current or any(ev["passage"] not in (row[ev["field"]] or "") for row in (article,current)):
         raise ValueError("Passage missing from the supplied source or current work")
-    evidence = {**ev, "basis": "metadata" if ev["field"] == "title" else ev["field"],
+    evidence = {**ev, "basis": ev["field"], "source_url": current.get("evidence_url"),
                 "source_step":source_step, "tool":"save_proposal"}
     minutes, basis = estimate({"biblio": current["biblio"]}) or (None, None)
     saved = dict(content, work_id=ev["work_id"], model=MODEL, estimated_reading_minutes=minutes,
@@ -131,7 +133,7 @@ def request_assessment(inputs, registry, seconds):
             max_output_tokens=OUTPUT)
 
 
-def run(progress=lambda event: None):
+def run(progress=lambda event: None, selected_ids=None):
     started = time.monotonic()
     with connection("agent_writer") as db:
         # Serialize budget admissions. A crashed process retains its reservation for the month.
@@ -166,6 +168,9 @@ def run(progress=lambda event: None):
             log("get_data_freshness", arguments={"scope":"latest_check"}, result=fresh)
             inventory = db.execute(INVENTORY).fetchall()
             candidates = [r["work_id"] for r in inventory if r["reason"]=="eligible"]
+            if selected_ids is not None:
+                selected = set(selected_ids)
+                candidates = [wid for wid in candidates if wid in selected]
             skips = {key:sum(r["reason"]==key for r in inventory) for key in ("assessed","proposed","excluded")}
             log("select works", skipped=skips, eligible=len(candidates))
             questions = research_questions()
@@ -180,8 +185,8 @@ def run(progress=lambda event: None):
                     continue
                 source_step = len(steps)+1
                 log("load source", work_id=wid, article=article, questions=questions)
-                if not any((article[field] or "").strip() for field in ("abstract","excerpt","full_text")):
-                    log("deferred",work_id=wid,reason="Only a title is stored; source passage needed.")
+                if not any(usable(article[field]) for field in ("abstract","excerpt","full_text")):
+                    log("deferred",work_id=wid,reason="No usable source passage is stored.")
                     continue
                 if not has_ai_evidence(article["title"], " ".join(article[k] or "" for k in ("abstract","excerpt","full_text"))):
                     log("deferred",work_id=wid,reason="Stored source has no identifiable AI connection.")

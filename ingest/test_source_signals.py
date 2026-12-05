@@ -40,12 +40,12 @@ class SourceSignalTests(unittest.TestCase):
         import hashlib
         from ingest.load import load_assessments
         record = work()
-        record['abstract_inverted_index'] = {'Evidence': [0]}
         upsert_rows(self.conn, [record])
         assessment = dict(categories=['Learning'], value_rating=4, value_reason='Relevant',
                           summary='Finding.', relevance_reason='Fits interests', review_basis='abstract',
                           assessment_context='Test', assessment_reason='Initial', model_used='test')
-        digest = hashlib.sha256(b'Evidence').hexdigest()
+        from ingest.load import abstract_text
+        digest = hashlib.sha256(abstract_text(record['abstract_inverted_index']).encode()).hexdigest()
         row = ('test:new', 'https://openalex.org/W1', digest, assessment)
         self.assertEqual(load_assessments(self.conn, [row]), 1)
         self.assertEqual(load_assessments(self.conn, [row]), 0)

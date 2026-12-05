@@ -729,20 +729,20 @@ def main():
     freshness_banner()
     if not owner:
         for key in list(st.session_state):
-            if key.startswith("notebook_") or key in ("editing", "library_view"):
+            if key.startswith(("notebook_","article_","article-select-")) or key in ("editing", "library_view"):
                 del st.session_state[key]
     # Keep filter widgets when the owner opens a paper and then returns to results.
     for key in ("category", "topic", "minimum", "search", "start_date", "end_date", "date_range",
                 "notebook_search", "notebook_status_filter", "notebook_rating_filter"):
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]
-    views = [RECENT, "Explore", FAVORITES] + (["My reading", "Agent"] if owner else [])
+    views = [RECENT, "Explore", FAVORITES] + (["My reading", "AI Assessment Agent"] if owner else [])
     view = st.radio("Browse research", views, horizontal=True, on_change=navigate,
                     key="library_view" if owner else "public_view", label_visibility="collapsed",
                     format_func=lambda name: f"☆ {name}" if name == FAVORITES else name)
     papers = None
     try:
-        if owner and view == "Agent":
+        if owner and view == "AI Assessment Agent":
             if __package__:
                 from .agent_workspace import workspace
             else:
