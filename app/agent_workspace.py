@@ -4,8 +4,8 @@ from hashlib import sha256
 import os
 import subprocess
 import sys
+import logging
 import json
-import re
 from pathlib import Path
 import psycopg
 
@@ -24,12 +24,6 @@ else:
     import assessment_agent as agent
     import library_access as access
     import article_intake
-
-
-def assessment_checkbox_label(row):
-    title = re.sub(r"([\\\`*_{}\[\]()#+.!|<>~\-])", r"\\\1", row["title"])
-    url = paper_link(row) or external_url(row.get("pdf_url")) or external_url(row.get("openalex_id"))
-    return f"[{title}](<{url}>)" if url else title
 
 
 def review_title(item):
@@ -123,28 +117,46 @@ def confirm_rejection(pid, title):
         st.rerun()
 
 
-@st.dialog("Permanently remove article?")
-def confirm_removal(row):
+@st.dialog("Permanently remove selected articles?")
+def confirm_removal(rows):
+    removal_controls(rows)
+
+
+@st.dialog("Article failed the AI relevance check", dismissible=False)
+def relevance_decision(row):
+    removal_controls([row], relevance_failure=True)
+
+
+def removal_controls(rows, relevance_failure=False):
     require_owner()
-    st.text(row["title"])
-    st.write("This permanently deletes the article and any attached notes, connections, and rejected assessments from your database. This cannot be undone.")
-    if row["openalex_id"] or row["doi"]:
-        st.write("Future OpenAlex syncs will skip this article.")
+    for row in rows:
+        st.text(row["title"])
+    if relevance_failure:
+        st.write("The assessment stopped because the stored source showed no identifiable AI connection. "
+                 "No assessment was saved for approval. Keep this article in the assessment queue or permanently remove it?")
+    st.write("Removal permanently deletes the listed articles and any attached notes, connections, and rejected assessments from your database. This cannot be undone.")
+    if any(row["openalex_id"] or row["doi"] for row in rows):
+        st.write("Future OpenAlex syncs will skip articles with a matching DOI or OpenAlex ID.")
     cancel, remove = st.columns(2)
-    if cancel.button("Cancel"):
-        st.session_state.pop("show_removal", None)
+    if cancel.button("Keep article" if relevance_failure else "Cancel"):
+        if relevance_failure:
+            st.session_state["relevance_decisions"].remove(rows[0]["work_id"])
+            st.session_state["agent_review_notice"] = f"Kept “{rows[0]['title']}” in Articles Pending Assessment."
         st.rerun()
     if remove.button("Permanently remove", key="confirm_removal"):
         try:
-            article_intake.remove_pending(row["work_id"], row["title"])
+            article_intake.remove_pending([(row["work_id"], row["title"]) for row in rows])
         except ValueError as error:
             st.warning(str(error))
             return
-        except psycopg.Error:
-            st.error("Could not remove the article. The deletion was rolled back.")
+        except psycopg.Error as error:
+            code = error.sqlstate or type(error).__name__
+            logging.error("Article removal failed (%s)", code)
+            st.error(f"Removal failed ({code}). Check the removal database connection and its permissions.")
             return
-        st.session_state.pop("show_removal", None)
-        st.session_state["agent_review_notice"] = f"Removed “{row['title']}”."
+        if relevance_failure:
+            st.session_state["relevance_decisions"].remove(rows[0]["work_id"])
+        st.session_state["agent_review_notice"] = f"Removed “{rows[0]['title']}”." if len(rows) == 1 else f"Removed {len(rows)} articles."
         st.rerun()
 
 
@@ -261,6 +273,14 @@ def workspace():
     notice = st.session_state.pop("agent_review_notice", None)
     if notice:
         st.success(notice)
+    outcome = st.session_state.pop("assessment_outcome", None)
+    if outcome:
+        saved, total = outcome
+        message = f"{saved} of {total} selected articles had an assessment saved for approval."
+        if saved == total:
+            st.success(message)
+        else:
+            st.warning(message + " See Tool traces for the result of each article.")
     try:
         with agent.connection("app_reader") as db:
             pending = db.execute("""SELECT p.*, w.title, w.doi, w.source_url, w.pdf_url, w.openalex_id,
@@ -279,6 +299,10 @@ def workspace():
         st.button("Retry")
         return
     ready = [r for r in rows if any(usable(r[k]) for k in ("abstract","excerpt","full_text"))]
+    decisions = st.session_state.get("relevance_decisions", [])
+    remaining = [row for row in ready if row["work_id"] in decisions]
+    if remaining:
+        relevance_decision(remaining[0])
     st.subheader("Summary")
     st.caption("An AI agent categorizes and summarizes each article, rates its value for Kara’s interests "
                "from 1 to 5, and explains the rating. It estimates reading time when possible. "
@@ -302,30 +326,36 @@ def workspace():
             for index, row in enumerate(ready):
                 key = f"assess_work_{row['work_id']}"
                 was_selected = bool(st.session_state.get(key, index < 5))
-                selected = st.checkbox(assessment_checkbox_label(row), value=index < 5,
-                                       key=key, disabled=selected_count >= 5 and not was_selected,
-                                       help="Maximum 5 articles can be selected at a time." if
-                                            selected_count >= 5 and not was_selected else None)
+                with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+                    selected = st.checkbox(f"Select {row['title']}", value=index < 5,
+                                           key=key, label_visibility="collapsed",
+                                           disabled=selected_count >= 5 and not was_selected)
+                    st.html(review_title(row))
                 selected_count += selected - was_selected
                 if selected:
                     selected_ids.append(row["work_id"])
         left, right = st.columns(2)
         with right.container(horizontal=True, horizontal_alignment="right"):
-            if st.button("Remove Article", key="remove_article"):
-                st.session_state["show_removal"] = not st.session_state.get("show_removal", False)
+            if st.button(f"Remove Article ({len(selected_ids)} selected)", key="remove_article",
+                         disabled=not selected_ids):
+                confirm_removal([row for row in ready if row["work_id"] in selected_ids])
         if left.button(f"Start AI Assessment ({len(selected_ids)} selected)", key="start_assessment",
                        disabled=not selected_ids):
             require_owner()
-            with st.spinner("Assessing articles…"):
-                st.session_state["article_review_run"] = agent.run(selected_ids=selected_ids)
-            st.session_state["agent_review_notice"] = "Assessment batch finished. Review the results below."
-            st.rerun()
-        if st.session_state.get("show_removal"):
-            choices = {row["work_id"]: row for row in ready}
-            chosen = st.selectbox("Choose an article to remove", list(choices), index=None,
-                                  format_func=lambda key: choices[key]["title"])
-            if st.button("Continue", disabled=chosen is None):
-                confirm_removal(choices[chosen])
+            events = []
+            try:
+                with st.spinner("Assessing articles…"):
+                    st.session_state["article_review_run"] = agent.run(progress=events.append, selected_ids=selected_ids)
+            except agent.DatabaseConfigurationError as error:
+                st.error(f"AI assessment could not start. {error}")
+            else:
+                saved = sum(1 for event in events if event["action"] == "save_proposal"
+                            and event["result"].get("proposal_id"))
+                st.session_state["assessment_outcome"] = saved, len(selected_ids)
+                st.session_state["relevance_decisions"] = [
+                    event["work_id"] for event in events if event.get("reason_code") == "no_ai_relevance"
+                ]
+                st.rerun()
     else:
         st.write("No articles pending assessment.")
     with st.container(key="assessment_review"):
