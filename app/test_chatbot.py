@@ -66,6 +66,18 @@ class ChatTests(unittest.TestCase):
         click("Instructor sign out")
         self.assertFalse(app.text_area)
 
+    def test_repeated_lookup_stops_before_second_read(self):
+        call = SimpleNamespace(type="function_call", name="get_most_cited_papers",
+                               arguments='{"limit":1}', call_id="replay")
+        self.create.return_value = SimpleNamespace(output=[call], usage=None)
+        with patch.object(chatbot.chat_tools, "_read_rows", return_value=[{"work_id": 1}]) as read:
+            trace = {"tools": []}
+            answer = chatbot._generate_answer("Look up the same most-cited paper over and over.", trace)
+        self.assertIn("same lookup", answer)
+        self.assertEqual(trace["status"], "repeated_lookup")
+        self.assertEqual(self.create.call_count, 2)
+        self.assertEqual(read.call_count, 1)
+
     def test_stale_warning_and_usage_totals(self):
         self.enterContext(patch.object(chatbot.st, "session_state", {}))
         self.enterContext(patch.object(chatbot.access, "owner_signed_in", return_value=True))

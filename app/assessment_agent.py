@@ -1,6 +1,7 @@
 """Bounded manual assessment runs. All durable agent writes use agent_writer."""
 import json
 import os
+import re
 import time
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as CallTimeout
@@ -35,9 +36,9 @@ Choose one category, summarize the article briefly, and rate its personal value 
 with a specific reason tied to one of Kara's supplied interests. If the fit is indirect, say why.
 Choose the category by the subject of the study. Learning refers to education and human learning;
 a machine learning method alone does not establish that category. Preserve the scope of
-empirical results and the conditions on theoretical guarantees. For evidence, copy one short
-continuous sentence or clause of at least 20 characters exactly from the named source field,
-including punctuation, spaces and hyphenation. Use the questions as interests for evaluating this article. Do not answer the
+empirical results and the conditions on theoretical guarantees. Select the passage_id of the
+supplied passage that best supports the assessment. If none supports it, defer.
+Use the questions as interests for evaluating this article. Do not answer the
 library-wide queries or request personal records. Distinguish findings from a stated aim. Otherwise return a brief
 deferral reason in plain text. Use rankings only if relevant, never as source evidence."""
 def object_schema(properties):
@@ -45,12 +46,33 @@ def object_schema(properties):
 
 
 STRING = {"type": "string"}
-SAVE = dict(type="function", name="save_proposal", description="Save a grounded proposal for human review.",
-            strict=True, parameters=object_schema({
-                "content": object_schema({key: ({"type": "integer"} if key == "value_rating" else
-                    {"type": "string", "enum": CATEGORIES} if key == "category" else STRING) for key in FIELDS}),
-                "evidence": object_schema({"work_id": {"type": "integer"}, "field": {"type": "string",
-                    "enum": ["abstract", "excerpt", "full_text"]}, "passage": STRING})}))
+def source_passages(article):
+    passages = {}
+    for field in ("abstract", "excerpt", "full_text"):
+        source = (article[field] or "").strip()
+        sentences = re.split(r"(?<=[.!?])\s+", source)
+        choices = [text for text in sentences if len(text) >= 20]
+        if not choices and len(source) >= 20:
+            choices = [source]
+        for number, text in enumerate(choices, 1):
+            passages[f"{field}.{number}"] = text
+    return passages
+
+
+def save_tool(passages):
+    return dict(type="function", name="save_proposal", description="Save a grounded proposal for human review.",
+                strict=True, parameters=object_schema({
+                    "content": object_schema({key: ({"type": "integer"} if key == "value_rating" else
+                        {"type": "string", "enum": CATEGORIES} if key == "category" else STRING) for key in FIELDS}),
+                    "passage_id": {"type": "string", "enum": list(passages)}}))
+
+
+def proposal_arguments(article, passages, call):
+    if set(call) != {"content", "passage_id"} or call["passage_id"] not in passages:
+        raise ValueError("Select a listed source passage for this article")
+    passage_id = call["passage_id"]
+    return dict(content=call["content"], evidence=dict(work_id=article["work_id"],
+                field=passage_id.split(".")[0], passage=passages[passage_id]))
 
 class DatabaseConfigurationError(RuntimeError):
     """A database setting the owner can correct without exposing its value."""
@@ -208,11 +230,13 @@ def run(progress=lambda event: None, selected_ids=None):
                     log("deferred",work_id=wid,reason_code="no_ai_relevance",
                         reason="Stored source has no identifiable AI connection.")
                     continue
-                inputs = [{"role":"user","content":json.dumps(dict(article=article, questions=questions))}]
+                passages = source_passages(article)
+                inputs = [{"role":"user","content":json.dumps(dict(article=article, questions=questions,
+                                                                 passages=passages))}]
                 budget()
                 # The server already fetched freshness. This task evaluates a single
                 # article's evidence and does not request a library ranking.
-                registry = [SAVE]
+                registry = [save_tool(passages)]
                 # One token per UTF-8 byte is a conservative input ceiling; allow protocol overhead.
                 byte_bound = len(json.dumps([inputs,registry,INSTRUCTIONS], default=str).encode())+4096
                 reserve = (Decimal(byte_bound)*Decimal(".25")+OUTPUT*2)/1000000
@@ -220,7 +244,7 @@ def run(progress=lambda event: None, selected_ids=None):
                     raise Stop("run cost limit")
                 cost += reserve
                 log("model request", work_id=wid, step=count, reserved_usd=str(reserve),
-                    model=MODEL, instructions=INSTRUCTIONS, available_tools=[SAVE], source_step=source_step)
+                    model=MODEL, instructions=INSTRUCTIONS, available_tools=registry, source_step=source_step)
                 remaining = SECONDS - (time.monotonic() - started)
                 if remaining <= 0:
                     cost -= reserve
@@ -244,8 +268,9 @@ def run(progress=lambda event: None, selected_ids=None):
                 if call.name=="save_proposal":
                     try:
                         with db.transaction():
-                            result=save_proposal(db,rid,article,json.loads(call.arguments),source_step)
-                            log("save_proposal",work_id=wid,result=result)
+                            arguments = proposal_arguments(article, passages, json.loads(call.arguments))
+                            result=save_proposal(db,rid,article,arguments,source_step)
+                            log("save_proposal",work_id=wid,result=result,evidence=arguments["evidence"])
                     except (KeyError,TypeError,ValueError) as exc:
                         log("deferred",work_id=wid,tool=call.name,reason="proposal validation failed",detail=str(exc)[:180])
                     continue

@@ -59,11 +59,14 @@ def review(pid, decision, note):
             WHERE proposal_id=%s AND status='pending' RETURNING status""",(decision,note.strip() or None,pid)).fetchone()
 
 
-def save_to_reading(work_id):
+def set_reading_bookmark(work_id, saved):
     require_owner()
-    access.save_note(work_id, f"notebook:want-to-read:{work_id}", "", "", "", "not_started")
-    st.session_state["notebook_status_filter"] = "Want to read"
-    st.session_state["agent_review_notice"] = "Saved to My reading under Want to read."
+    access.set_bookmark(work_id, saved)
+    if saved:
+        st.session_state["notebook_status_filter"] = "Want to read"
+    st.session_state["agent_review_notice"] = (
+        "Saved to My reading under Want to read." if saved else "Bookmark removed."
+    )
 
 
 def add_form():
@@ -241,6 +244,10 @@ def workspace():
         padding: .4rem 0; border-block: 1px solid #ccc; }
       .review-metrics dt {font-size:.85rem;} .review-metrics dd {margin:0;font-size:1.35rem;font-weight:600;}
       .review-metrics.queue-counts {grid-template-columns:repeat(2,1fr);}
+      .st-key-assessment_choices [data-testid="stHorizontalBlock"] {
+        display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:start;
+      }
+      .st-key-assessment_choices .review-title {overflow-wrap:anywhere;}
       .st-key-assessment_choices [data-testid="stCheckbox"] {margin:0;}
       .st-key-assessment_choices [data-testid="stCheckbox"] label {padding-block:.12rem;}
       .st-key-assessment_choices a:any-link {color:inherit;text-decoration:none;}
@@ -326,7 +333,7 @@ def workspace():
             for index, row in enumerate(ready):
                 key = f"assess_work_{row['work_id']}"
                 was_selected = bool(st.session_state.get(key, index < 5))
-                with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+                with st.container(horizontal=True, vertical_alignment="top", gap="small"):
                     selected = st.checkbox(f"Select {row['title']}", value=index < 5,
                                            key=key, label_visibility="collapsed",
                                            disabled=selected_count >= 5 and not was_selected)
@@ -430,12 +437,12 @@ def assessment_card(item):
         with actions.container(horizontal=True, horizontal_alignment="right"):
             bookmark = st.button(" ", icon=(":material/bookmark:" if item["want_to_read"]
                                            else ":material/bookmark_add:"),
-                                 key=f"want_to_read_{pid}", disabled=item["want_to_read"],
-                                 help=("Saved to My reading · Want to read" if item["want_to_read"]
+                                 key=f"want_to_read_{pid}",
+                                 help=("Remove bookmark from Want to read" if item["want_to_read"]
                                        else "Save to My reading · Want to read"))
             if bookmark:
                 try:
-                    save_to_reading(item["work_id"])
+                    set_reading_bookmark(item["work_id"], not item["want_to_read"])
                 except access.LibraryUnavailable as error:
                     st.warning(str(error))
                 else:

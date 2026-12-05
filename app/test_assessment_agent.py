@@ -58,6 +58,21 @@ class AssessmentBoundaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             agent.save_proposal(self.db, 1, self.article, self.arguments, 3)
 
+    def test_selected_passage_is_saved_using_the_stored_wording(self):
+        sentence = "Effective governance emerges through institutionalised rules-in-use."
+        self.article["abstract"] = "This study examines AI platforms. " + sentence
+        passages = agent.source_passages(self.article)
+        call = dict(content=self.arguments["content"], passage_id="abstract.2")
+        options = agent.save_tool(passages)["parameters"]["properties"]["passage_id"]["enum"]
+        self.assertIn(call["passage_id"], options)
+        arguments = agent.proposal_arguments(self.article, passages, call)
+        agent.save_proposal(self.db, 1, self.article, arguments, 3)
+        evidence = self.db.execute.call_args.args[1][2].obj
+        self.assertEqual(evidence["passage"], sentence)
+        self.assertEqual(evidence["field"], "abstract")
+        with self.assertRaises(ValueError):
+            agent.proposal_arguments(self.article, passages, dict(call, passage_id="abstract.3"))
+
     def test_model_cannot_supply_review_fields(self):
         self.arguments["content"]["status"] = "accepted"
         with self.assertRaises(ValueError):

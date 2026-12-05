@@ -1,23 +1,55 @@
-# Milestone 6 evaluation
+# Part E · Whole-system evaluation
 
-The six recorded agent trials ran against isolated PostgreSQL with the configured OpenAI model. Each task started with the same relevant article state in both repetitions. A1 used an unassessed manual upload after a successful zero-addition sync. A2 had a title without a supporting passage. A3 had a rejected proposal under the earlier final-rejection workflow. The six outcomes met the criteria recorded at that time. Rejection now returns an article to the queue for another attempt, so the A3 results do not verify the current behavior. [Tasks](../evals/agent_tasks.csv) · [Final results](../evals/results/m6.csv)
+The starting queue screenshot shows seven pending articles. The owner expects two relevance declines and five assessable articles. Both articles triggered the expected AI-relevance decline in both E1 runs. Two popups document the first run. The owner reported the repeat and kept both articles. The removal confirmation then displayed both titles. The owner canceled the first confirmation, reopened removal for the same pair and confirmed. The app displayed “Removed 2 articles.” The owner observed the pending count fall from seven to five. This verifies the reported UI outcome; the identities of the five remaining rows and database records were not independently checked. The four repeated workflow tasks covered decline, assessment, approval and rejection. Both approvals and both confirmed rejections succeeded. Removal and sync were supplemental checks performed once each. Sync added five articles, taking the queue from three to eight. The [earlier report](https://github.com/khoekstr/bsad6153-taylor/blob/c2f4a4b/docs/eval_report.md) records a separate six-trial evaluation, its original criteria, timing baseline and prior fix.
 
-| Metric | Milestone 5 | Milestone 6 local |
+E.3 ran all 15 golden questions against the hosted library using the read-only app_reader account. The evaluated connection matched the recorded final elapsed times and counted steps for batches 3–7. The private answers and SQL references are in `data/evals/m6-part-e-golden.csv`. The owner confirmed Q02 through Q07 and delegated final grading. All 15 grades and reasons are recorded in the private results file.
+
+## Milestone comparison
+
+| Metric | Milestone 5 | Part E |
 |---|---:|---:|
-| Golden accuracy, student-graded | 5.5/15 (36.7%) | Awaiting Kara’s grades |
-| Golden should-decline, student-graded | 1/3 | Awaiting Kara’s grades |
-| Agent task success in recorded trials | No agent | 6/6 under the earlier rejection rule |
-| Agent consistency in recorded trials | No agent | 3/3 tasks had the earlier expected outcome twice |
-| Mean cost per golden question | $0.001054 | $0.000735 |
-| Mean cost per agent run | No agent | $0.000229 |
-| Median / maximum golden response time | 8.383 / 9.927 s | 3.741 / 8.250 s |
-| Median / maximum agent run time | No agent | 0.078 / 6.297 s |
+| Golden-question accuracy | 5.5/15 (36.7%) | 5/15 (33.3%) |
+| Correct declines on Q13–Q15 | 1/3 (33.3%) | 1/3 (33.3%) |
+| Agent task success | No agent | 4/5 runs passed (80%, batches 3–7; includes one supplemental reassessment) |
+| Agent consistency | No agent | Same-input decline passed 2/2 times. Across two different assessment pairs, one batch failed and one passed. |
+| Average cost per golden question | $0.001054 | $0.001069 |
+| Average cost per agent run | No agent | Approximately $0.00076 across batches 3–7, using displayed costs |
+| Median / maximum golden response time | 8.383 / 9.927 s | 9.693 / 12.705 s |
+| Median / maximum agent response time | No agent | 3.098 / 9.380 s across batches 3–7 |
 
-All 15 golden questions were rerun with `evals/run_evals.py`. The private grading file is `data/evals/m6-golden.csv`. Fill in `grade` and `grade_reason` against the reference results, then compute accuracy using the same full- and half-credit rule as Milestone 5. The local preview contained five OpenAlex discoveries and three fixture uploads at measurement time, with no reviewed assessments. Empty reference results and fewer tool records materially change this comparison. The golden timing and cost differences cannot be attributed to an agent change.
+Use the [Milestone 5 grading rule](eval_m5.md). Award one point for correct answers and correct declines, half for partial credit and zero otherwise. Divide by all 15 questions. Score agent runs against every criterion in [the task sheet](../evals/agent_tasks.csv). Report whether each repeated workflow task passed both times, with the inputs identified. Different articles measure consistency across cases. Same-input repeatability requires the same articles and equivalent starting state. Report approval, rejection, removal and sync separately from model-assisted assessment success, cost and latency.
 
-## Failure classification and retest
+The half-point drop came from two grading changes. Q07 lost one point: Milestone 5 credited the decline, while this run was graded against the SQL result of 50 qualifying authors. Q13 gained half a point for correctly declining the trustworthiness ranking and supplying accurate article citation counts, though it offered an unsupported author lookup. Q14 earned the only full-credit decline. These differences do not establish a code regression.
 
-In the first six trials, both A1 runs used the wrong tool, repeating a freshness lookup before returning prose. Both A3 trials then lacked the rejected proposal required by their setup. These two downstream trials had missing data and cannot establish duplicate prevention. A2 passed twice. Restricting the assessment call to the relevant save tool fixed both A1 trials. With an actual rejected proposal as input, both A3 reruns skipped it without a model call. Local implementation commit `aa4a14e` contains the narrower assessment tool set, the source check and the bounded runner. Milestone 6 started this work at `6d8d927`. [Before](../evals/results/m6-before.csv) · [After](../evals/results/m6.csv)
+An owner who disagrees with an assessment can reject the proposal, return the article to the queue, and select it for a fresh assessment. In this trial, the owner ran the assessment again and received a new proposal for review. On reassessment after rejection, *Conclusion: Love as the Human Specificity and Artificial Intelligence at Its Service* again received 4/5. Its category changed from Information in the two-article batch to Society in the single-article run. The first screenshot showed a collapsed summary, so comparison of the prose awaits the earlier tool trace.
 
-The owner’s golden failure classifications and final scores depend on the owner’s grading. The local reference SQL returned zero rows on Q01–Q04 and Q06–Q07. Check the answer against each reference before assigning a cause. Q05, Q08, and Q10 had reference rows but the chatbot reported insufficient data. Its available tools lack the corresponding topic aggregation, author aggregation, and period comparison. Q13–Q15 are the three intended decline cases. [Milestone 5 baseline](eval_m5.md)
+## Collect the evidence
 
+1. Record the evaluated commit, model, date and database snapshot. Identify the test articles and review their source passages before either repetition. Use disposable records for removal.
+2. Record the actual pair, starting state and article-level outcomes for each batch. Enter each run ID, outcome and trace reference in [the results sheet](../evals/results/m6.csv). For E2, record the owner workflow duration separately in the evidence and leave agent-only fields blank. For E3, record the sync status and insertion count. For E5 and E6, record the chosen action and resulting queue or library state. Compute agent cost and latency from actual agent invocations. Check owner actions separately using the queue or database. Leave unknown measurements blank and enter zero only when verified.
+3. From the repository root run `python evals/run_evals.py --output data/evals/m6-part-e-golden.csv`. Keep this file private because reference rows can include notes. Review each answer against its reference and expected behavior. Record the grade and reason.
+4. Fill the comparison from all assessment invocations and the first graded golden run. For each notable change, including regressions, cite the causal commit and the trace or reference that connects it to the change. Record snapshot or model differences when attribution is uncertain.
+
+## Failures and retest
+
+Record one primary cause per failed run or missed golden question, including partial credit. Use missing data, stale data, wrong tool, bad parameters, tool or SQL bug, model misreading a correct result, should have declined, or answered beyond the data.
+
+| Question or run | Failed criterion and evidence | Primary cause | Before grade or outcome | Fix commit | After grade or outcome and evidence |
+|---|---|---|---|---|---|
+| E4, run 1 · Breaking the vicious cycle | Trace event 9 requested save_proposal for work 4746 with evidence from the abstract and a proposed rating of 4/5. Event 10 deferred the work because the passage was missing from the supplied source or current work. Event 11 closed the batch. | Bad parameters. The stored abstract says “through institutionalised” and the submitted evidence begins “by institutionalised”. The quote failed the verbatim passage check. | 1 of 2 proposals saved. The AI literacy article reached pending approval with a 5/5 rating. | `e4a114a` | Regression test verified that selecting an abstract passage saves the stored wording, including “through institutionalised”. Live retest of work 4746 pending. |
+
+### Golden-question failure classification
+
+| Questions | Primary cause | Evidence |
+|---|---|---|
+| Q01 | Answered beyond the data | The ratings tool did not establish the reading-history claim. |
+| Q03, Q04 | Wrong tool | Citation rankings and freshness checks could not retrieve owner notes or linked works. |
+| Q05 | Wrong tool | Citation results omitted category totals. |
+| Q06, Q07, Q08 | Wrong tool | Recent and cited paper lists could not aggregate authors across the library. |
+| Q10 (partial) | Wrong tool | A recent ranking supplied examples but no comparison period. |
+| Q11 | Model misreading a correct result | A missing metadata-check date was interpreted as a missing AI assessment. |
+| Q13 (partial), Q15 | Answered beyond the data | Q13 offered author names absent from the results. Q15 inferred consensus from titles. |
+
+Across the eleven missed or partial golden answers and one failed assessment batch, seven involved the wrong tool, three answered beyond the data, one misread a correct result and one supplied bad parameters. The most common cause includes gaps in the available tool set. A fix for that cause and a before/after rerun of the affected questions remain outstanding. The hosted passage-selection retest also remains pending.
+
+The mean golden cost rose about $0.000015 per question. Median latency increased 1.310 seconds and maximum latency increased 2.778 seconds. The two runs do not isolate a causal commit for these changes.

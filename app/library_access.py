@@ -75,6 +75,20 @@ def read_notes(work_id=None):
         """, (work_id, work_id)).fetchall()
 
 
+def set_bookmark(work_id, saved):
+    key = f"notebook:want-to-read:{work_id}"
+    with database_connection(notebook=True) as conn:
+        if saved:
+            conn.execute("""INSERT INTO public.reading_notes AS n
+                (work_id, reading_status, import_key, read_at)
+                VALUES (%s, 'not_started', %s, CURRENT_TIMESTAMP)
+                ON CONFLICT (import_key) DO UPDATE SET deleted_at=NULL
+                WHERE n.deleted_at IS NOT NULL""", (work_id, key))
+        else:
+            conn.execute("""UPDATE public.reading_notes SET deleted_at=CURRENT_TIMESTAMP
+                WHERE work_id=%s AND import_key=%s AND deleted_at IS NULL""", (work_id, key))
+
+
 PROGRESS = {
     "not_started": "Not started", "abstract_only": "Read the abstract",
     "partial": "Partway through", "complete": "Finished",
