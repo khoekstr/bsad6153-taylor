@@ -52,16 +52,26 @@ SAVE = dict(type="function", name="save_proposal", description="Save a grounded 
                 "evidence": object_schema({"work_id": {"type": "integer"}, "field": {"type": "string",
                     "enum": ["abstract", "excerpt", "full_text"]}, "passage": STRING})}))
 
+class DatabaseConfigurationError(RuntimeError):
+    """A database setting the owner can correct without exposing its value."""
+
+
 @contextmanager
 def connection(role):
     key = {"agent_writer": "AGENT_DATABASE_URL", "app_reader": "CHATBOT_DATABASE_URL"}[role]
     if not os.getenv(key):
-        raise RuntimeError(f"Configure {key} for this database.")
-    with psycopg.connect(os.environ[key], autocommit=True, connect_timeout=5,
-                         options="-c statement_timeout=5000", row_factory=dict_row) as db:
+        raise DatabaseConfigurationError(f"Set {key} to the database connection URL for {role}.")
+    try:
+        connection = psycopg.connect(os.environ[key], autocommit=True, connect_timeout=5,
+                                     options="-c statement_timeout=5000", row_factory=dict_row)
+    except psycopg.ProgrammingError:
+        raise DatabaseConfigurationError(
+            f"{key} has an invalid connection string. Enter the PostgreSQL connection URL for {role}."
+        ) from None
+    with connection as db:
         identity = db.execute("SELECT current_user, session_user").fetchone()
         if set(identity.values()) != {role}:
-            raise RuntimeError(f"Expected the {role} login.")
+            raise DatabaseConfigurationError(f"Update {key} to use the {role} login.")
         yield db
 
 
@@ -195,7 +205,8 @@ def run(progress=lambda event: None, selected_ids=None):
                     log("deferred",work_id=wid,reason="No usable source passage is stored.")
                     continue
                 if not has_ai_evidence(article["title"], " ".join(article[k] or "" for k in ("abstract","excerpt","full_text"))):
-                    log("deferred",work_id=wid,reason="Stored source has no identifiable AI connection.")
+                    log("deferred",work_id=wid,reason_code="no_ai_relevance",
+                        reason="Stored source has no identifiable AI connection.")
                     continue
                 inputs = [{"role":"user","content":json.dumps(dict(article=article, questions=questions))}]
                 budget()

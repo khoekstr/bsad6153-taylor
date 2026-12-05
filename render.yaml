@@ -16,6 +16,14 @@ services:
         sync: false
       - key: NOTEBOOK_DATABASE_URL
         sync: false
+      - key: CHATBOT_DATABASE_URL
+        sync: false
+      - key: AGENT_DATABASE_URL
+        sync: false
+      - key: MANUAL_SYNC_DATABASE_URL
+        sync: false
+      - key: OPENALEX_API_KEY
+        sync: false
       - key: NOTEBOOK_GOOGLE_SUB
         sync: false
       - key: OPENAI_API_KEY
