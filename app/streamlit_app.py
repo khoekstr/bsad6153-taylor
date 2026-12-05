@@ -2,11 +2,9 @@
 
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
-import ipaddress
 import os
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
 
 from uuid import uuid4
 import streamlit as st
@@ -15,8 +13,10 @@ from dotenv import dotenv_values, load_dotenv
 
 
 if __package__:
+    from .article_links import external_url, paper_link
     from . import chatbot, library_access as access, owner_workspace
 else:  # streamlit run app/streamlit_app.py
+    from article_links import external_url, paper_link
     import library_access as access
     import chatbot
     import owner_workspace
@@ -180,35 +180,6 @@ def freshness_banner():
 def markdown_text(value):
     """Display source content literally, including Markdown-like source text."""
     return re.sub(r"([\\\x60*_{}\[\]()#+.!|<>~\-])", r"\\\1", str(value))
-
-
-def external_url(value):
-    """Allow web links without embedded credentials or local targets."""
-    if not value or re.search(r"[\s\x00-\x1f\x7f]", value):
-        return None
-    try:
-        parsed = urlsplit(value)
-        host = parsed.hostname
-        if parsed.scheme not in ("https", "http") or not host:
-            return None
-        if parsed.username or parsed.password or host == "localhost" or host.endswith(".local"):
-            return None
-        try:
-            if not ipaddress.ip_address(host).is_global:
-                return None
-        except ValueError:
-            if "." not in host:
-                return None
-        return value
-    except ValueError:
-        return None
-
-
-def paper_link(paper):
-    doi = paper["doi"]
-    if doi and doi.lower().startswith("10."):
-        doi = "https://doi.org/" + doi
-    return external_url(doi) or external_url(paper["source_url"])
 
 
 def account_controls():
@@ -426,7 +397,8 @@ def footer(papers, owner):
 
 RECENT = "Recent Publications"
 FAVORITES = "Kara’s favorite reads"
-STATUSES = {"abstract_only": "Abstract Only", "partial": "Started", "complete": "Finished"}
+STATUSES = {"not_started": "Want to read", "abstract_only": "Abstract Only",
+            "partial": "Started", "complete": "Finished"}
 COLLECTION_SQL = ARTICLE_ROWS + """
 ORDER BY w.publication_date DESC NULLS LAST, w.work_id
 """
@@ -726,7 +698,9 @@ def main():
         account_controls()
         if not owner:
             chatbot.instructor_controls()
-    freshness_banner()
+    admin_view = owner and st.session_state.get("library_view") == "Admin View"
+    if not admin_view:
+        freshness_banner()
     if not owner:
         for key in list(st.session_state):
             if key.startswith(("notebook_","article_","article-select-")) or key in ("editing", "library_view"):
@@ -736,13 +710,13 @@ def main():
                 "notebook_search", "notebook_status_filter", "notebook_rating_filter"):
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]
-    views = [RECENT, "Explore", FAVORITES] + (["My reading", "AI Assessment Agent"] if owner else [])
+    views = [RECENT, "Explore", FAVORITES] + (["My reading", "Admin View"] if owner else [])
     view = st.radio("Browse research", views, horizontal=True, on_change=navigate,
                     key="library_view" if owner else "public_view", label_visibility="collapsed",
                     format_func=lambda name: f"☆ {name}" if name == FAVORITES else name)
     papers = None
     try:
-        if owner and view == "AI Assessment Agent":
+        if owner and view == "Admin View":
             if __package__:
                 from .agent_workspace import workspace
             else:
@@ -755,7 +729,8 @@ def main():
         st.error(str(error))
     except Exception:
         st.error("This research view could not be loaded. Please try again.")
-    footer(papers, owner)
+    if not admin_view:
+        footer(papers, owner)
     if owner or chatbot.instructor_signed_in():
         with st.container(key="chat_launcher"):
             with st.popover("Chatbot", icon=":material/chat_bubble:", key="research_chat"):

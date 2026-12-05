@@ -12,7 +12,7 @@ class AssessmentBoundaryTests(unittest.TestCase):
         self.db = Mock()
         self.db.execute.return_value.fetchone.return_value = self.article
         self.arguments = dict(content=dict(category="Learning", summary="Tutoring practice.",
-            ai_relevance="AI tutors", relevance_reason="Learning applications", value_rating=3,
+            value_rating=3,
             value_reason="Relevant to classroom use."), evidence=dict(work_id=4, field="abstract",
             passage=self.article["abstract"]))
 

@@ -1,13 +1,13 @@
 # Milestone 6 evaluation
 
-The six final agent trials ran against isolated PostgreSQL with the configured OpenAI model. Each task started with the same relevant article state in both repetitions. A1 used an unassessed manual upload after a successful zero-addition sync. A2 had a title without a supporting passage. A3 had a rejected proposal. The six outcomes met their checkable criteria. [Tasks](../evals/agent_tasks.csv) · [Final results](../evals/results/m6.csv)
+The six recorded agent trials ran against isolated PostgreSQL with the configured OpenAI model. Each task started with the same relevant article state in both repetitions. A1 used an unassessed manual upload after a successful zero-addition sync. A2 had a title without a supporting passage. A3 had a rejected proposal under the earlier final-rejection workflow. The six outcomes met the criteria recorded at that time. Rejection now returns an article to the queue for another attempt, so the A3 results do not verify the current behavior. [Tasks](../evals/agent_tasks.csv) · [Final results](../evals/results/m6.csv)
 
 | Metric | Milestone 5 | Milestone 6 local |
 |---|---:|---:|
 | Golden accuracy, student-graded | 5.5/15 (36.7%) | Awaiting Kara’s grades |
 | Golden should-decline, student-graded | 1/3 | Awaiting Kara’s grades |
-| Agent task success | No agent | 6/6 |
-| Agent consistency | No agent | 3/3 tasks had the expected outcome twice |
+| Agent task success in recorded trials | No agent | 6/6 under the earlier rejection rule |
+| Agent consistency in recorded trials | No agent | 3/3 tasks had the earlier expected outcome twice |
 | Mean cost per golden question | $0.001054 | $0.000735 |
 | Mean cost per agent run | No agent | $0.000229 |
 | Median / maximum golden response time | 8.383 / 9.927 s | 3.741 / 8.250 s |

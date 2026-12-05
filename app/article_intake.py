@@ -25,6 +25,30 @@ def owner_connection():
                            connect_timeout=5, options="-c statement_timeout=10000")
 
 
+def remove_pending(work_id, title):
+    with owner_connection() as db:
+        db.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK_ID,))
+        row = db.execute("""SELECT openalex_id, doi FROM public.works
+            WHERE work_id=%s AND title=%s AND ai_scope IS DISTINCT FROM 'excluded'
+            FOR UPDATE""", (work_id, title)).fetchone()
+        if not row or db.execute("""SELECT 1 FROM public.agent_proposals WHERE work_id=%s AND status <> 'rejected'
+                UNION ALL SELECT 1 FROM public.work_assessments WHERE work_id=%s""",
+                (work_id, work_id)).fetchone():
+            raise ValueError("This article has changed or left the queue. Refresh before continuing.")
+        identifiers = [v for v in (row["openalex_id"], doi_key(row["doi"])) if v]
+        if identifiers:
+            db.execute("""INSERT INTO public.sync_state(pipeline,state)
+                VALUES ('owner_removed_identifiers',%s)
+                ON CONFLICT(pipeline) DO UPDATE SET state=sync_state.state || EXCLUDED.state,
+                last_updated_at=now()""", (Jsonb(dict.fromkeys(identifiers, True)),))
+        db.execute("DELETE FROM public.agent_proposals WHERE work_id=%s AND status='rejected'", (work_id,))
+        db.execute("DELETE FROM public.work_connections WHERE from_work_id=%s OR to_work_id=%s",
+                   (work_id, work_id))
+        db.execute("DELETE FROM public.reading_notes WHERE work_id=%s", (work_id,))
+        db.execute("DELETE FROM public.authorships WHERE work_id=%s", (work_id,))
+        db.execute("DELETE FROM public.works WHERE work_id=%s", (work_id,))
+
+
 def preview(link, upload):
     if not access.owner_signed_in():
         raise PermissionError("Sign in as the library owner.")
@@ -85,21 +109,3 @@ def add(item, title, doi="", openalex=""):
             VALUES ('upload',%s,%s,%s,%s,%s,%s,%s) RETURNING work_id""",
             (item.get("filename") or link,title,doi or None,openalex or None,link or None,item.get("abstract"),
              Jsonb({k:item[k] for k in ("excerpt","evidence_url")}))).fetchone()["work_id"]
-
-
-def remove(ids):
-    with owner_connection() as db:
-        db.execute("SELECT pg_advisory_xact_lock(%s)",(LOCK_ID,))
-        rows = db.execute("""SELECT work_id,openalex_id,doi FROM public.works w WHERE work_id=ANY(%s)
-            AND NOT EXISTS (SELECT FROM public.agent_proposals p WHERE p.work_id=w.work_id)
-            AND NOT EXISTS (SELECT FROM public.work_assessments a WHERE a.work_id=w.work_id)
-            FOR UPDATE""",(ids,)).fetchall()
-        if len(rows)!=len(set(ids)):
-            raise ValueError("The queue changed. Refresh and select the articles again.")
-        keys = {key for row in rows for key in (row["openalex_id"],doi_key(row["doi"])) if key}
-        if keys:
-            db.execute("""INSERT INTO public.sync_state(pipeline,state) VALUES ('owner_removed_identifiers',%s)
-                ON CONFLICT(pipeline) DO UPDATE SET state=sync_state.state || excluded.state,last_updated_at=now()""",
-                (Jsonb(dict.fromkeys(keys,True)),))
-        db.execute("DELETE FROM public.authorships WHERE work_id=ANY(%s)",(ids,))
-        db.execute("DELETE FROM public.works WHERE work_id=ANY(%s)",(ids,))

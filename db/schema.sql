@@ -182,7 +182,7 @@ ALTER TABLE public.agent_proposals ENABLE ROW LEVEL SECURITY;
 -- The writer can supply only content and evidence. Derive article identity in SQL.
 ALTER TABLE public.agent_proposals ADD COLUMN work_id bigint
   GENERATED ALWAYS AS ((content->>'work_id')::bigint) STORED REFERENCES public.works(work_id);
-CREATE UNIQUE INDEX agent_proposals_one_per_work ON public.agent_proposals(work_id);
+CREATE UNIQUE INDEX agent_proposals_one_per_work ON public.agent_proposals(work_id) WHERE status <> 'rejected';
 -- Preserve pre-Part-C rows while requiring an article for all new proposals.
 ALTER TABLE public.agent_proposals ADD CONSTRAINT proposal_article_required
   CHECK (work_id IS NOT NULL) NOT VALID;
@@ -196,7 +196,7 @@ BEGIN
   VALUES ('agent-proposal:' || NEW.proposal_id, NEW.work_id, 'ai',
     ARRAY[NEW.content->>'category'], NEW.content->>'summary', NEW.content->>'relevance_reason',
     (NEW.content->>'value_rating')::integer, NEW.content->>'value_reason',
-    NEW.evidence->>'basis', NEW.content->>'ai_relevance', NEW.content->>'model',
+    NEW.evidence->>'basis', coalesce(NEW.content->>'value_reason', NEW.content->>'ai_relevance'), NEW.content->>'model',
     (NEW.content->>'estimated_reading_minutes')::integer, NEW.content->>'estimated_reading_basis')
   ON CONFLICT (import_key) DO NOTHING;
   -- The public library already filters out unconfirmed AI scope.

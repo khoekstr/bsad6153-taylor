@@ -10,9 +10,9 @@ The Milestone 6 preview and the Google sign-in callback both use localhost:8501.
 & ..\bsad6153-taylor\.venv\Scripts\python.exe -m streamlit run app/streamlit_app.py --server.address 127.0.0.1 --server.port 8501
 ```
 
-1. Open http://localhost:8501 with the notebook owner’s Google session. Open **AI Assessment Agent**.
-2. **Retrieve articles from OpenAlex** requests an extra discovery batch, even if the regular sync already ran today. Its result reports the number actually added. Select ready articles and click **Assess selected** to assess them independently.
-3. Inspect the saved run and expand its trace. Compare each quoted passage and work ID with the pending proposal. Accept one proposal and reject another with a note. Refresh to confirm the decisions persist and rerun to check that reviewed works are skipped.
+1. Open http://localhost:8501 with the notebook owner’s Google session. Open **Admin View**.
+2. **Retrieve articles from OpenAlex** requests an extra discovery batch, even if the regular sync already ran today. Its result reports the number actually added. Select up to five articles and click **Start AI Assessment**. Each run has eleven steps, a $0.10 cost limit, and a 120-second deadline.
+3. Inspect the saved run and expand its trace. Compare each quoted passage and work ID with the pending proposal. Approve one proposal and reject another. Refresh to confirm that approval publishes one assessment and rejection returns the article to the assessment queue. A later run may propose a new assessment for the rejected article.
 4. In the local database, compare the decision and the published row. The query uses the proposal’s stable publication key, so older assessments do not affect the count.
 
 ```sql
@@ -31,7 +31,7 @@ GROUP BY p.proposal_id ORDER BY p.proposal_id;
 
 **Verify.** Local checks observed four role denials, one publication after repeated acceptance, zero after rejection, six successful agent trials after a trace-driven fix, and a passing retest of the unrelated repair request. The app, sync, script and evaluation regression suites passed 97 tests with their PostgreSQL checks enabled. Both Streamlit review buttons saved the note, and the resulting assessment counts were one and zero. A signature scan of the local project and milestone histories found no private-key headers, high-confidence project API keys or long embedded PostgreSQL passwords. Kara can record which checks she personally reproduced.
 
-**Decide.** Kara chose a single manual batch with shared limits and approval before publication. Record the final decisions after the local walkthrough.
+**Decide.** Kara chose manual batches of up to five selected articles, approval before publication, and a fresh attempt after rejection. Record the final decisions after the local walkthrough.
 
 ## Submission items requiring Kara
 
