@@ -132,6 +132,7 @@ def _ask(question, trace):
 
 def _generate_answer(question, trace):
     has_records = False
+    previous_lookup = None
     try:
         with OpenAI(timeout=25, max_retries=0) as client:
             inputs = [{"role": "user", "content": question.strip()}]
@@ -154,6 +155,11 @@ def _generate_answer(question, trace):
                 if len(calls) != 1 or step == 3:
                     return "This question reached the tool limit. Try a narrower question."
                 call = calls[0]
+                lookup = (call.name, call.arguments)
+                if lookup == previous_lookup:
+                    trace["status"] = "repeated_lookup"
+                    return "The same lookup was requested twice. Try a more specific question."
+                previous_lookup = lookup
                 result, records = _record_tool(trace, call.name, call.arguments)
                 has_records |= bool(records)
                 inputs = [*inputs, *response.output, {"type": "function_call_output",
