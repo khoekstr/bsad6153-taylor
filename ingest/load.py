@@ -6,9 +6,13 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import sys
 import warnings
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from ingest.ai_scope import record_has_ai_evidence
 
 def abstract_text(index):
     if not index:
@@ -72,6 +76,8 @@ def prepare(folder):
         work = cache[filename][source_id]
         if work.get('id') != source_id:
             raise ValueError('Manifest and source work IDs differ')
+        if not record_has_ai_evidence(work):
+            raise ValueError(f'Reviewed selection lacks AI evidence in title or abstract: {source_id}')
         rows.append(prepare_record(work))
     return rows
 

@@ -11,7 +11,7 @@ Edit [search_preferences.json](search_preferences.json) for the active topics an
 - `max_additions`: 1 through 5; default 5. Code rejects values above 5.
 - `topics[].enabled`: set false to stop searching that topic.
 - `topics[].match_terms`: when paused, these phrases also exclude matching
-  titles/abstracts/topic labels from other searches and the fallback.
+  titles/abstracts/topic labels from other searches.
 - `excluded_terms`: phrases to exclude everywhere, regardless of active topics.
 - `topics[].priority`: lower numbers first. Change `query` to refine a search.
 - `max_pages_per_topic`: candidate pages per topic; default 2, at most 5.
@@ -32,9 +32,9 @@ normalized DOIs, and exact normalized titles, including matches to manual works.
 Title matching is conservative and may omit distinct versions with the same title.
 No existing records are merged or deleted by this duplicate check.
 
-Aim for five relevant additions. If none qualify, search all categories and take
-one eligible new paper. Outages, missing dates, exclusions, or the bounded search
-can still result in zero; the pipeline never fabricates a paper to meet a minimum.
+OpenAlex intake requires an explicit AI term in the source title or abstract.
+This screen identifies candidates for scope review. A search topic or a high
+interest score alone cannot qualify a paper. A run with no matches adds zero.
 The page bound means "newest" is among eligible candidates inspected, not a claim
 of exhaustive search of the entire OpenAlex corpus.
 

@@ -24,6 +24,8 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from ingest.ai_scope import has_ai_evidence
+from ingest.source_evidence import recover, usable
 from ingest.fetch import Client, FetchError, normalized, write_json
 from ingest.load import prepare_record, abstract_text
 from ingest.run_history import run_logged
@@ -77,19 +79,26 @@ def blocked(record, plan):
     return any(normalized(term) in text for term in terms)
 
 
-def eligible(record, plan, today):
+def matches_filters(record, plan, today):
     if record.get('language') != 'en' or (record.get('open_access') or {}).get('is_oa') is not True:
         return False
     published = record.get('publication_date')
     return bool(published and date.fromisoformat(published) <= today and not blocked(record, plan))
 
 
-def discover(client, known, state, plan, today):
+def eligible(record, plan, today):
+    source = record.get('excerpt') or abstract_text(record.get('abstract_inverted_index'))
+    return matches_filters(record, plan, today) and usable(source) and has_ai_evidence(record['display_name'], source)
+
+
+def discover(client, known, state, plan, today, excluded=()):
     ids = set(known)
     dois = {doi_key(v[0]) for v in known.values() if doi_key(v[0])}
     titles = {normalized(v[1]) for v in known.values()}
     chosen = []
     revisited = {}
+    examined = set()
+    excluded = set(excluded)
     cursors = state.setdefault('discovery_cursors', {})
 
     def query_topic(query, limit):
@@ -123,7 +132,24 @@ def discover(client, known, state, plan, today):
         for record in sorted(candidates.values(), key=lambda r: (r.get('publication_date') or '', r['id']), reverse=True):
             identifier = record['id']
             doi, title = doi_key(record.get('doi')), normalized(record['display_name'])
-            if identifier in ids or (doi and doi in dois) or title in titles or not eligible(record, plan, today):
+            if identifier in examined or identifier in excluded or doi in excluded:
+                continue
+            examined.add(identifier)
+            if identifier in ids or (doi and doi in dois) or title in titles or not matches_filters(record, plan, today):
+                continue
+            source = abstract_text(record.get('abstract_inverted_index'))
+            if not usable(source):
+                if client.stats['source_lookups'] >= 8:
+                    client.stats['source_lookup_limit'] += 1
+                    continue
+                client.stats['source_lookups'] += 1
+                recovered = recover(record)
+                if not recovered:
+                    client.stats['skipped_no_text'] += 1
+                    continue
+                source = recovered['excerpt']
+                record = dict(record, excerpt=source, evidence_url=recovered['evidence_url'])
+            if not eligible(record, plan, today):
                 continue
             chosen.append(record)
             ids.add(identifier)
@@ -136,9 +162,6 @@ def discover(client, known, state, plan, today):
     for topic in sorted(plan['topics'], key=lambda t: (t['priority'], t['query'])):
         if topic['enabled'] and len(chosen) < plan['max_additions']:
             query_topic(topic['query'], plan['max_additions'])
-    if not chosen:
-        # The any-category fallback supplies one, not five unrelated fillers.
-        query_topic(None, 1)
     return [*chosen, *revisited.values()]
 
 
@@ -164,9 +187,16 @@ def upsert_rows(conn, records, *, allow_updates=False):
                 cols=cols, args=sql.SQL(',').join([sql.Placeholder()] * len(COLUMNS)))
     for record in records:
         values, raw, credits = prepare_record(record)
-        before = conn.execute('SELECT work_id,abstract,source FROM works WHERE openalex_id=%s FOR UPDATE', (values[0],)).fetchone()
+        before = conn.execute('SELECT work_id,abstract,source,raw FROM works WHERE openalex_id=%s FOR UPDATE', (values[0],)).fetchone()
         if before and (not allow_updates or before[2] != 'openalex'):
             continue  # A manually maintained reference is not owned by this pipeline.
+        if before:
+            previous_raw = before[3] or {}
+            raw = {**{k: previous_raw[k] for k in ('excerpt','evidence_url','full_text') if k in previous_raw}, **raw}
+            if not usable(values[7]) and usable(before[1]):
+                values = (*values[:7], before[1], *values[8:])
+        elif not any(usable(s) for s in (values[7],raw.get('excerpt'),raw.get('full_text'))):
+            continue
         row = conn.execute(statement if before else insert_statement, (*values, Jsonb(raw))).fetchone()
         if not row and not before:
             continue  # Another importer may have inserted it since discovery.
@@ -203,7 +233,7 @@ def upsert_rows(conn, records, *, allow_updates=False):
     return counts
 
 
-def synchronize(conn, client, plan, *, dry_run=False, now=None):
+def synchronize(conn, client, plan, *, dry_run=False, now=None, extra_discovery=False):
     now = now or datetime.now(timezone.utc)
     # UTC defines the pipeline day consistently on Windows and GitHub runners.
     today = now.date()
@@ -214,14 +244,15 @@ def synchronize(conn, client, plan, *, dry_run=False, now=None):
             raise RuntimeError('Another sync is running')
         row = conn.execute('SELECT state FROM sync_state WHERE pipeline=%s FOR UPDATE', (PIPELINE,)).fetchone()
         state = deepcopy(row[0]) if row else {}
-        if state.get('last_completed_day') == today.isoformat():
+        if not extra_discovery and state.get('last_completed_day') == today.isoformat():
             return {'status': 'already_completed_today', 'records_fetched': 0,
                     'records_inserted': 0, 'records_updated': 0, 'dry_run': dry_run}
         if state.get('preferences_sha256') != fingerprint(plan) or plan['sync_filter_access'] == 'paid':
             state['discovery_cursors'] = {}
         known = {r[0] or 'manual:' + str(r[3]): (r[1], r[2]) for r in conn.execute(
             'SELECT openalex_id,doi,title,work_id FROM works')}
-        records = discover(client, known, state, plan, today)
+        block = conn.execute("SELECT state FROM sync_state WHERE pipeline='owner_removed_identifiers'").fetchone()
+        records = discover(client, known, state, plan, today, block[0] if block else ())
         new = [r for r in records if r['id'] not in known]
         counts = upsert_rows(conn, records, allow_updates=True)
         # Data, cursor, date gate, and watermark commit together, never before writes.
@@ -231,7 +262,8 @@ def synchronize(conn, client, plan, *, dry_run=False, now=None):
         summary = {'status': 'success', 'dry_run': dry_run, **counts,
                    'records_fetched': client.stats['records_fetched'],
                    'requests': client.stats['requests'], 'mode': 'discovery_only',
-                   'assessment_pending': len(new), 'sync_filter_access': plan['sync_filter_access']}
+                   'assessment_pending': counts['records_inserted'], 'sync_filter_access': plan['sync_filter_access'],
+                   'skipped_no_text': client.stats['skipped_no_text'], 'source_lookup_limit': client.stats['source_lookup_limit']}
         state['last_result'] = summary
         state['assessment_stale_ids'] = sorted(set(state.get('assessment_stale_ids', []))
                                               | set(counts['abstract_changed_ids']))
@@ -281,6 +313,7 @@ def main():
     parser.add_argument('--refresh-id', help='Explicitly refresh ONE existing full OpenAlex work ID')
     parser.add_argument('--reason', help='Required for targeted refresh; stored locally, not sent to OpenAlex')
     parser.add_argument('--trigger', choices=('manual','schedule'), default='manual')
+    parser.add_argument('--extra-discovery', action='store_true', help='Owner-requested additional discovery batch')
     args = parser.parse_args()
     if bool(args.refresh_id) != bool(args.reason and args.reason.strip()):
         parser.error('--refresh-id and a nonempty --reason must be supplied together')
@@ -307,7 +340,7 @@ def main():
             client.stats = stats
             if args.refresh_id:
                 return refresh_one(conn, client, args.refresh_id, args.reason, dry_run=args.dry_run)
-            return synchronize(conn, client, plan, dry_run=args.dry_run)
+            return synchronize(conn, client, plan, dry_run=args.dry_run, extra_discovery=args.extra_discovery)
 
         with psycopg.connect(url, connect_timeout=15, autocommit=True) as conn:
             result = run_logged(conn, lambda: operation(conn), stats=stats,

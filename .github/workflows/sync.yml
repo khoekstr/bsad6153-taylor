@@ -51,7 +51,7 @@ jobs:
           cache-dependency-path: requirements-sync.txt
       - run: python -m pip install -r requirements-sync.txt
       - name: Offline tests (no credentials)
-        run: python -m unittest ingest.test_fetch ingest.test_sync ingest.test_connections scripts.test_schedule_window -v
+        run: python -m unittest ingest.test_fetch ingest.test_sync ingest.test_ai_scope ingest.test_connections scripts.test_schedule_window -v
 
   sync:
     needs: [window, validate]

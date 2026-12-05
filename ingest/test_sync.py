@@ -16,7 +16,8 @@ def work(number=1, title='Example paper', authors=(1, 2)):
     return {'id': f'https://openalex.org/W{number}', 'display_name': title,
             'type': 'article', 'publication_date': '2026-11-01', 'publication_year': 2026,
             'language': 'en', 'open_access': {'is_oa': True},
-            'abstract_inverted_index': {'Evidence': [0]},
+            'abstract_inverted_index': {word:[i] for i,word in enumerate(
+                'We study artificial intelligence tutoring feedback in classroom settings and compare student outcomes'.split())},
             'authorships': [{'author': {'id': f'https://openalex.org/A{a}', 'display_name': f'Author {a}'}}
                            for a in authors], 'updated_date': '2026-11-01T00:00:00'}
 
@@ -57,13 +58,13 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual([r['id'] for r in chosen if r['id'] not in known], [f'https://openalex.org/W{i}' for i in [9,8,7,6,11]])
         self.assertEqual([r['id'] for r in chosen if r['id'] in known], list(known))
 
-    def test_fallback_one_and_excluded_terms(self):
+    def test_empty_search_does_not_fall_back(self):
         p = plan()
         p['excluded_terms'] = ['parenting']
         c = FakeClient([page([]), page([work(1,'AI parenting'),work(2,'Biology')])])
         result = discover(c, {}, {}, p, datetime(2026,11,11).date())
-        self.assertEqual([r['id'] for r in result], ['https://openalex.org/W2'])
-        self.assertNotIn('search', c.calls[-1])
+        self.assertEqual(result, [])
+        self.assertEqual(len(c.calls), 1)
 
     def test_priority_before_date_and_paused_query(self):
         p = plan()
@@ -73,17 +74,17 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len(c.calls),1)
         self.assertEqual(c.calls[0]['search'],'AI learning')
 
-    def test_paused_subject_excluded_from_fallback(self):
+    def test_all_topics_paused_adds_nothing(self):
         p=plan()
         p['topics']=[{'query':'AI parenting','priority':1,'enabled':False,'match_terms':['parenting']}]
         chosen=discover(FakeClient([page([work(1,'Parenting tools'),work(2,'Biology')])]),{}, {},p,datetime(2026,11,11).date())
-        self.assertEqual([r['id'] for r in chosen],['https://openalex.org/W2'])
+        self.assertEqual(chosen, [])
 
     def test_backfill_cursor_resumed(self):
         state={'discovery_cursors':{'AI learning':'saved'}}
         c=FakeClient([page([],None),page([work()],None)])
-        # An empty recent page exhausts that search; fallback then supplies one.
-        self.assertEqual(len(discover(c,{},state,plan(),datetime(2026,11,11).date())),1)
+        # An empty search stays empty; no unrelated fallback.
+        self.assertEqual(len(discover(c,{},state,plan(),datetime(2026,11,11).date())),0)
         self.assertEqual(state['discovery_cursors']['AI learning'],'*')
         c=FakeClient([page([work()], 'recent'),page([work(2)], 'older')])
         state={'discovery_cursors':{'AI learning':'saved'}}
@@ -119,7 +120,7 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(self.conn.execute('SELECT last_updated_at FROM works').fetchone()[0],stamp)
         with self.conn.transaction():
             changed=work(title='Changed',authors=(2,1,3))
-            changed['abstract_inverted_index']={'New':[0]}
+            changed['abstract_inverted_index']['New']=[13]
             counts=upsert_rows(self.conn,[changed],allow_updates=True)
         self.assertEqual(counts['records_updated'],1)
         self.assertEqual(counts['abstracts_changed'],1)
@@ -147,6 +148,10 @@ class DatabaseTests(unittest.TestCase):
         replay=synchronize(self.conn,FakeClient([]),plan(),now=now)
         self.assertEqual(replay['records_inserted'],0)
         self.assertEqual(replay['records_fetched'],0)
+        extra = synchronize(self.conn, FakeClient([page([work(), work(2, 'Second paper')])]),
+                            plan(), now=now, extra_discovery=True)
+        self.assertEqual(extra['records_inserted'],1)
+        self.assertEqual(self.conn.execute('SELECT count(*) FROM works').fetchone()[0],2)
         self.assertEqual(self.conn.execute('SELECT count(*) FROM sync_state').fetchone()[0],1)
 
     def test_dry_run_rolls_back_data_and_state(self):
@@ -175,7 +180,7 @@ class DatabaseTests(unittest.TestCase):
             upsert_rows(self.conn, [work()])
         work_id = self.conn.execute('SELECT work_id FROM works').fetchone()[0]
         changed = work(title='Changed source', authors=(2,))
-        changed['abstract_inverted_index'] = {'Updated': [0]}
+        changed['abstract_inverted_index']['Updated'] = [13]
         client = FakeClient([page([changed, changed, work(2, 'New paper')])])
         result = synchronize(self.conn, client, plan(), now=datetime(2026,11,12,12,tzinfo=timezone.utc))
         self.assertEqual(result['records_updated'], 1)
@@ -183,7 +188,7 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(result['assessment_pending'], 1)
         self.assertEqual(result['abstract_changed_ids'], [changed['id']])
         self.assertEqual(self.conn.execute('SELECT title,abstract FROM works WHERE work_id=%s', (work_id,)).fetchone(),
-                         ('Changed source', 'Updated'))
+                         ('Changed source', 'We study artificial intelligence tutoring feedback in classroom settings and compare student outcomes Updated'))
         self.assertEqual(self.conn.execute('SELECT count(*) FROM authorships WHERE work_id=%s', (work_id,)).fetchone()[0], 1)
 
     def test_refresh_requires_target_reason_and_preserves_discovery_state(self):

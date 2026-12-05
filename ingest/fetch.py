@@ -10,6 +10,10 @@ from pathlib import Path
 import re
 import time
 import uuid
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ingest.ai_scope import record_has_ai_evidence
 
 import requests
 from dotenv import load_dotenv
@@ -126,6 +130,9 @@ def collect(client, plan, target, max_pages=10):
         if record["id"] in works:
             client.stats["duplicate_works"] += 1
             return False
+        if not record_has_ai_evidence(record):
+            client.stats["no_ai_evidence"] += 1
+            return False
         for field in ("publication_date", "abstract_inverted_index", "authorships"):
             if not record.get(field):
                 client.stats["missing_" + field] += 1
@@ -142,8 +149,8 @@ def collect(client, plan, target, max_pages=10):
             matches = [r for r in payload["results"] if valid_record(r, "W") and
                        (r["id"] == resolved_id if resolved_id else normalized(r["display_name"]) == normalized(title))]
             if len(matches) == 1:
-                accept(matches[0], "required", filename)
-                report["required"][title] = matches[0]["id"]
+                accepted = accept(matches[0], "required", filename)
+                report["required"][title] = matches[0]["id"] if accepted else "not eligible or already selected"
             else:
                 report["required"][title] = "needs manual match"
                 report["warnings"].append("Unresolved required title: " + title)

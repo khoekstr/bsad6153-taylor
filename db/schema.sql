@@ -9,6 +9,7 @@ CREATE TABLE works (
  doi text, work_type text, publication_date date,
  publication_year integer CHECK (publication_year BETWEEN 1 AND 9999),
  language text, abstract text, openalex_topic text,
+ ai_scope text CHECK (ai_scope IN ('in_scope','excluded','unverified')),
  source_url text, pdf_url text, file_path text, is_open_access boolean,
  raw jsonb,
  cited_by_count bigint GENERATED ALWAYS AS (
@@ -152,4 +153,59 @@ CREATE TABLE sync_runs (
 );
 CREATE INDEX sync_runs_started_idx ON sync_runs(started_at DESC);
 ALTER TABLE sync_runs ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.agent_runs (
+ run_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ finished_at timestamptz CHECK (finished_at >= started_at),
+ status text NOT NULL DEFAULT 'running'
+   CHECK (status IN ('running', 'completed', 'skipped', 'deferred', 'failed')),
+ goal text NOT NULL CHECK (length(btrim(goal)) > 0),
+ steps jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(steps) = 'array'),
+ tokens_in bigint NOT NULL DEFAULT 0 CHECK (tokens_in >= 0),
+ tokens_out bigint NOT NULL DEFAULT 0 CHECK (tokens_out >= 0),
+ cost_usd numeric(14,8) NOT NULL DEFAULT 0 CHECK (cost_usd >= 0)
+);
+
+CREATE TABLE public.agent_proposals (
+ proposal_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ run_id bigint NOT NULL REFERENCES public.agent_runs(run_id),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object'),
+ evidence jsonb NOT NULL CHECK (jsonb_typeof(evidence) = 'object'),
+ status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
+ reviewed_at timestamptz,
+ reviewer_note text
+);
+ALTER TABLE public.agent_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agent_proposals ENABLE ROW LEVEL SECURITY;
+
+-- The writer can supply only content and evidence. Derive article identity in SQL.
+ALTER TABLE public.agent_proposals ADD COLUMN work_id bigint
+  GENERATED ALWAYS AS ((content->>'work_id')::bigint) STORED REFERENCES public.works(work_id);
+CREATE UNIQUE INDEX agent_proposals_one_per_work ON public.agent_proposals(work_id) WHERE status <> 'rejected';
+-- Preserve pre-Part-C rows while requiring an article for all new proposals.
+ALTER TABLE public.agent_proposals ADD CONSTRAINT proposal_article_required
+  CHECK (work_id IS NOT NULL) NOT VALID;
+
+CREATE FUNCTION public.publish_reviewed_assessment() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+BEGIN
+  INSERT INTO public.work_assessments
+    (import_key, work_id, assessed_by, categories, summary, relevance_reason, value_rating,
+     value_reason, review_basis, assessment_reason, model_used, estimated_reading_minutes, estimated_reading_basis)
+  VALUES ('agent-proposal:' || NEW.proposal_id, NEW.work_id, 'ai',
+    ARRAY[NEW.content->>'category'], NEW.content->>'summary', NEW.content->>'relevance_reason',
+    (NEW.content->>'value_rating')::integer, NEW.content->>'value_reason',
+    NEW.evidence->>'basis', coalesce(NEW.content->>'value_reason', NEW.content->>'ai_relevance'), NEW.content->>'model',
+    (NEW.content->>'estimated_reading_minutes')::integer, NEW.content->>'estimated_reading_basis')
+  ON CONFLICT (import_key) DO NOTHING;
+  -- The public library already filters out unconfirmed AI scope.
+  UPDATE public.works SET ai_scope = 'in_scope'
+    WHERE work_id = NEW.work_id AND ai_scope IS DISTINCT FROM 'in_scope' AND ai_scope IS DISTINCT FROM 'excluded';
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.publish_reviewed_assessment() FROM PUBLIC;
+CREATE TRIGGER publish_accepted_proposal AFTER UPDATE OF status ON public.agent_proposals
+  FOR EACH ROW WHEN (OLD.status = 'pending' AND NEW.status = 'accepted')
+  EXECUTE FUNCTION public.publish_reviewed_assessment();
 COMMIT;
