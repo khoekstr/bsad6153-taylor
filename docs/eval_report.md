@@ -6,7 +6,7 @@ E.3 ran all 15 golden questions against the hosted library using the read-only a
 
 ## Milestone comparison
 
-| Metric | Milestone 5 | Part E |
+| Metric | Milestone 5 | Milestone 6 Part E |
 |---|---:|---:|
 | Golden-question accuracy | 5.5/15 (36.7%) | 5/15 (33.3%) |
 | Correct declines on Q13–Q15 | 1/3 (33.3%) | 1/3 (33.3%) |
