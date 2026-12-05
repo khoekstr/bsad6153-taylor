@@ -2,9 +2,11 @@
 
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
+import logging
 import os
 from pathlib import Path
 import re
+import traceback
 
 from uuid import uuid4
 import streamlit as st
@@ -727,7 +729,10 @@ def main():
             render_results(owner, view, papers)
     except LibraryUnavailable as error:
         st.error(str(error))
-    except Exception:
+    except Exception as error:
+        frame = traceback.extract_tb(error.__traceback__)[-1]
+        logging.error("Research view %s failed with %s at %s:%s",
+                      view, type(error).__name__, Path(frame.filename).name, frame.lineno)
         st.error("This research view could not be loaded. Please try again.")
     if not admin_view:
         footer(papers, owner)
