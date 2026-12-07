@@ -22,6 +22,14 @@ MAX_TURNS = 10
 MAX_OUTPUT_TOKENS = 400
 SESSION_FULL = "You’ve used all 10 questions for this session."
 FRESHNESS_LIMIT = timedelta(days=4)
+TRACE_FIELDS = {
+    "get_data_freshness": ("run_id", "started_at", "finished_at", "trigger", "records_fetched",
+                           "records_inserted", "records_updated"),
+    "get_top_rated_recent_papers": ("work_id", "title", "publication_date", "ai_value_rating"),
+    "get_most_cited_papers": ("work_id", "title", "publication_date", "cited_by_count",
+                              "publication_name", "is_retracted", "metadata_checked_at"),
+}
+TRACE_TEXT_LIMIT = 240
 NO_EVIDENCE = "I couldn’t find relevant information in the library tools."
 SYSTEM_PROMPT = """
 Answer research-library questions only from relevant tool results for this question.
@@ -89,7 +97,7 @@ def answer_question(question, trace=None):
     """Shared answer engine for authenticated app calls and the local evaluator."""
     if trace is None:
         trace = {}
-    trace.update(tools=[], input_tokens=0, cached_input_tokens=0, output_tokens=0, status="ok")
+    trace.update(trace_version=2, tools=[], input_tokens=0, cached_input_tokens=0, output_tokens=0, status="ok")
     started = perf_counter()
     answer = _ask(question, trace)
     trace["response_seconds"] = perf_counter() - started
@@ -102,14 +110,51 @@ def answer_question(question, trace=None):
     return f'{answer}\n\nSources:\n' + ("\n".join(sources) or "No tools ran.")
 
 
-def _record_tool(trace, name, arguments):
+def _record_tool(trace, name, arguments, origin="model"):
+    started = perf_counter()
     result = chat_tools.run_tool(name, arguments)
+    duration = perf_counter() - started
     data = json.loads(result)
+    records = data.get("records", [])
+    error = data.get("error")
+    # These tools accept only validated numeric limits or a fixed scope.
+    # A rejected call can contain arbitrary text; never echo it in sources or downloads.
+    safe_name = name if name in TRACE_FIELDS else "unknown tool"
+    safe_arguments = ("[omitted]" if safe_name == "unknown tool" or error == "Invalid tool arguments."
+                      else json.dumps(json.loads(arguments), separators=(",", ":")))
+    preview = []
+    truncated = len(records) > 20
+    for row in records[:20]:
+        selected = {}
+        for key in TRACE_FIELDS.get(name, ()):
+            if key in row:
+                value = row[key]
+                if isinstance(value, str) and len(value) > TRACE_TEXT_LIMIT:
+                    value = value[:TRACE_TEXT_LIMIT] + "…"
+                    truncated = True
+                selected[key] = value
+        preview.append(selected)
     trace["tools"].append({
-        "name": name, "arguments": arguments, "row_count": data.get("row_count", 0),
+        "step": len(trace["tools"]) + 1, "origin": origin, "seconds": duration,
+        "name": safe_name, "arguments": safe_arguments, "row_count": data.get("row_count", 0),
+        "outcome": "error" if error else ("ok" if records else "empty"),
+        "records": preview, "truncated": truncated,
         "status": data.get("error") or f'{data["row_count"]} records',
     })
-    return result, data.get("records", [])
+    return result, records
+
+
+def trace_download(trace):
+    """Export lookup evidence without the conversation or free-text paper metadata."""
+    steps = []
+    for call in trace["tools"]:
+        rows = [{key: value for key, value in row.items() if key not in ("title", "publication_name")}
+                for row in call["records"]]
+        steps.append({**call, "records": rows})
+    metrics = ("trace_version", "status", "input_tokens", "cached_input_tokens", "output_tokens",
+               "estimated_cost_usd", "response_seconds")
+    report = {key: trace[key] for key in metrics if key in trace}
+    return json.dumps({**report, "tools": steps}, ensure_ascii=False, indent=2)
 
 
 def _ask(question, trace):
@@ -118,7 +163,7 @@ def _ask(question, trace):
     if not os.environ.get("OPENAI_API_KEY"):
         return "Chat is waiting for the project owner to configure the API key."
 
-    _, freshness = _record_tool(trace, "get_data_freshness", '{"scope":"latest_check"}')
+    _, freshness = _record_tool(trace, "get_data_freshness", '{"scope":"latest_check"}', origin="preflight")
     warning = "Warning: The library’s freshness could not be verified.\n\n"
     if freshness:
         finished = datetime.fromisoformat(freshness[0]["finished_at"])
@@ -213,10 +258,24 @@ def show_chat():
             trace = saved_trace[0]
             with st.expander("Show tool trace"):
                 for call in trace["tools"]:
-                    st.text(f'{call["name"]}({call["arguments"]}) — {call["status"]}')
+                    if "step" not in call:
+                        st.text(f'{call["name"]} — {call["status"]}. Returned records were not saved.')
+                        continue
+                    who = "Automatic freshness check" if call["origin"] == "preflight" else "Chatbot lookup"
+                    st.text(f'{call["step"]}. {who} · {call["name"]}({call["arguments"]})\n'
+                            f'{call["status"]} · {call["seconds"]:.3f} seconds')
+                    if call["records"]:
+                        st.dataframe(call["records"], hide_index=True)
+                    if call["truncated"]:
+                        st.caption("The preview is limited to 20 rows and 240 characters per text field.")
+                st.caption(f'Answer status: {trace["status"]}')
                 st.text(f'{trace["input_tokens"]:,} input tokens ({trace["cached_input_tokens"]:,} cached)\n'
                         f'{trace["output_tokens"]:,} output tokens\n'
                         f'${trace["estimated_cost_usd"]:.6f} estimated cost\n'
                         f'{trace["response_seconds"]:.2f} seconds')
+                if trace.get("trace_version") == 2:
+                    st.download_button("Download trace (IDs and measurements)", trace_download(trace),
+                                       file_name="chatbot-trace.json", mime="application/json",
+                                       on_click="ignore")
     remaining = MAX_TURNS - st.session_state.get("chat_turns", 0)
     st.caption(f"{remaining} of {MAX_TURNS} questions remaining." if remaining else SESSION_FULL)

@@ -27,6 +27,7 @@ def run_question(question, free_tier):
     return {
         "answer": answer,
         "status": trace["status"],
+        "trace_version": trace["trace_version"],
         "tool_calls": json.dumps([item["tools"] for item in attempts], ensure_ascii=False),
         "input_tokens": sum(item["input_tokens"] for item in attempts),
         "cached_input_tokens": sum(item["cached_input_tokens"] for item in attempts),
@@ -60,7 +61,7 @@ def main():
         parser.error("Reference checks failed before evaluation: " + ", ".join(failed))
     fields = [
         "id", "question", "category", "correct_behavior", "answer", "status", "reference_as_of",
-        "reference_result", "tool_calls", "input_tokens", "cached_input_tokens", "output_tokens",
+        "reference_result", "trace_version", "tool_calls", "input_tokens", "cached_input_tokens", "output_tokens",
         "cost_usd", "response_seconds", "grade", "grade_reason",
     ]
     args.output.parent.mkdir(parents=True, exist_ok=True)
