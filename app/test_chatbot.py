@@ -1,5 +1,6 @@
 """Offline Part A checks. No provider or database requests."""
 
+import json
 import os
 import unittest
 from types import SimpleNamespace
@@ -62,9 +63,51 @@ class ChatTests(unittest.TestCase):
         click("Ask")
         self.assertTrue(any(chatbot.NO_EVIDENCE in entry.value for entry in app.text))
         self.assertTrue(any(entry.label == "Show tool trace" for entry in app.expander))
+        self.assertTrue(any(button.label.startswith("Download trace") for button in app.get("download_button")))
         self.create.assert_called_once()
         click("Instructor sign out")
         self.assertFalse(app.text_area)
+
+    def test_trace_records_and_export(self):
+        rows = [{"work_id": 7, "title": "T" * 500, "cited_by_count": 9, "publication_name": "Venue",
+                 "notes": "private note"}]
+        trace = {"tools": []}
+        with patch.object(chatbot.chat_tools, "_read_rows", side_effect=[[], rows]):
+            chatbot._record_tool(trace, "get_data_freshness", '{"scope":"latest_check"}', "preflight")
+            _, original = chatbot._record_tool(trace, "get_most_cited_papers", '{"limit":1}')
+        self.assertEqual(original, rows)
+        first, second = trace["tools"]
+        self.assertEqual((first["step"], first["origin"], first["outcome"]), (1,"preflight","empty"))
+        self.assertEqual((second["step"], second["origin"], second["outcome"]), (2,"model","ok"))
+        self.assertTrue(second["truncated"])
+        self.assertGreaterEqual(second["seconds"], 0)
+        self.assertNotIn("notes", second["records"][0])
+        self.assertLess(len(second["records"][0]["title"]), len(rows[0]["title"]))
+        exported = json.loads(chatbot.trace_download(trace))
+        self.assertEqual(exported["tools"][1]["records"], [{"work_id": 7, "cited_by_count": 9}])
+
+    def test_trace_suppresses_rejected_inputs_and_database_errors(self):
+        trace = {"tools": []}
+        for name, args in [("secret-name", "{}"), ("get_most_cited_papers", '{"limit":"secret-value"}')]:
+            chatbot._record_tool(trace, name, args)
+        with patch.object(chatbot.chat_tools, "_read_rows", side_effect=RuntimeError("secret-details")):
+            chatbot._record_tool(trace, "get_most_cited_papers", '{"limit":1}')
+        self.assertEqual([step["outcome"] for step in trace["tools"]], ["error"] * 3)
+        self.assertNotIn("secret", json.dumps(trace))
+
+    def test_evaluator_keeps_each_attempts_tool_evidence(self):
+        from evals import run_evals
+        def answer(question, trace):
+            trace.update(trace_version=2, tools=[], status=next(statuses), input_tokens=1,
+                         cached_input_tokens=0, output_tokens=0, estimated_cost_usd=0)
+            chatbot._record_tool(trace, "get_most_cited_papers", '{"limit":1}')
+            return "Synthetic answer"
+        statuses = iter(["rate_limited", "ok"])
+        with patch.object(run_evals, "answer_question", side_effect=answer), patch.object(run_evals, "sleep"):
+            result = run_evals.run_question("Synthetic question", free_tier=True)
+        attempts = json.loads(result["tool_calls"])
+        self.assertEqual(result["trace_version"], 2)
+        self.assertEqual([steps[0]["outcome"] for steps in attempts], ["empty", "empty"])
 
     def test_repeated_lookup_stops_before_second_read(self):
         call = SimpleNamespace(type="function_call", name="get_most_cited_papers",
