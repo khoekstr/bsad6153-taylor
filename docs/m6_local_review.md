@@ -23,7 +23,7 @@ LEFT JOIN public.work_assessments a ON a.import_key = 'agent-proposal:' || p.pro
 GROUP BY p.proposal_id ORDER BY p.proposal_id;
 ```
 
-## AI review log for Kara to finish
+## AI's recommended review log 
 
 **Direct.** Kara specified manual intake, article-bound evidence, a pending proposal queue, a separate reviewer and a local test before deployment. She added an independent OpenAlex discovery button.
 
@@ -37,3 +37,8 @@ GROUP BY p.proposal_id ORDER BY p.proposal_id;
 
 Grade the 15 answers in the private golden-results CSV and complete the comparison table. Select the final red-team set, contribute two original cases, and review the recorded outcomes. Record the required 5–7 minute screencast in your own words. Cover the run, trace, one acceptance and one rejection, changed rows, writer denial, evaluation change and red-team fix. The hosted Supabase demonstration and PR belong to submission after local approval. The 7.1 Case Brief and 7.3 Governance & User Test Review are separate assignments.
 
+## Status update — December 7, 2026
+
+Milestone 6 has been completed and submitted. The evaluation reruns, personal grading, repeated agent tests, and red-team review are complete.
+
+The original checklist above is retained as a historical record of the local development and verification process.
