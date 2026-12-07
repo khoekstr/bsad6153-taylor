@@ -79,6 +79,8 @@ every command before you approve it, and keep auto-approve off.
 
 ## Deploying on Render (Week 4)
 
+I deploy the live AI Research Discovery website on Render from the `main` branch of this repository.
+
 1. Claim your free domain through the GitHub Student Developer Pack.
 2. In Render, choose **New &gt; Blueprint**, pick this repository, and enter each secret when asked.
    (`render.yaml` describes the service.) Or create a **Web Service** by hand with:
