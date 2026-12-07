@@ -1,4 +1,5 @@
--- Run once as postgres after migration 018 and after publishing the updated Q01.
+-- Run once as postgres after migration 018 during the production pause.
+-- Use the cleanup branch for evaluations until it merges. Earlier Q01 reads a retired column.
 -- Retire personal fields on AI assessments. Keep current note fields and history.
 BEGIN;
 SET LOCAL lock_timeout = '5s';

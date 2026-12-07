@@ -235,7 +235,7 @@ def initialize_schema(url):
         if existing:
             raise ValueError('Schema initialization requires an empty public schema')
         conn.execute((ROOT / 'db/schema.sql').read_text(encoding='utf-8'))
-    print('Created five-table schema. Schema setup commits separately from data loading.')
+    print('Applied db/schema.sql to the empty database. Schema setup commits separately from data loading.')
 
 
 def main():

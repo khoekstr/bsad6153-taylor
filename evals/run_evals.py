@@ -55,6 +55,9 @@ def main():
             references = check(conn, questions)
     except (psycopg.Error, ValueError):
         parser.error("Unable to verify the read-only app_reader reference connection.")
+    failed = [f"{row['id']} ({row['reason']})" for row in references["results"] if row["status"] == "fail"]
+    if failed:
+        parser.error("Reference checks failed before evaluation: " + ", ".join(failed))
     fields = [
         "id", "question", "category", "correct_behavior", "answer", "status", "reference_as_of",
         "reference_result", "tool_calls", "input_tokens", "cached_input_tokens", "output_tokens",

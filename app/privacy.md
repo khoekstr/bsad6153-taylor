@@ -1,6 +1,6 @@
 ## Privacy policy
 
-Effective November 23, 2026
+Updated December 7, 2026
 
 AI Research Discovery is a student project operated by Kara Taylor for BSAD 6153 at Newman University. It helps visitors explore a curated research collection and gives its owner a private reading notebook.
 
@@ -20,13 +20,13 @@ The authorized owner can save thoughts, quotations, references, and reading prog
 
 ### Providers and data use
 
-The owner and signed-in instructors can submit a question to OpenAI. Each request contains the submitted question and brief app instructions. The app requests no response storage and keeps the most recent exchange in the browser’s server-side session. OpenAI may retain content in abuse-monitoring logs for up to 30 days by default. API content is excluded from training by default unless the project opts in. [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
+The owner and signed-in instructors can submit a question to OpenAI. The chat sends the question and instructions. When the model requests a library lookup, it also receives the returned records, such as paper titles, ratings, citation counts or sync details. The chat tools do not retrieve notebook text. The app requests no response storage and keeps the most recent exchange in the browser’s server-side session. OpenAI describes provider-side retention and API data use in its data controls. [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
 
 Render hosts the website, Supabase stores the project's data, and Google provides sign-in. These providers process information needed to deliver their services. Public research links take you to external sites with their own privacy practices. The current app displays saved AI assessments and does not make LLM calls when you browse or save notes. Google identity information and private notes are not displayed in the public research views or sent to an LLM by these features.
 
 ### Owner assessment runs
 
-The owner can send selected articles’ stored source passages and the research questions to OpenAI for a proposed reading assessment. The app saves private run traces, evidence, and review decisions in PostgreSQL. Acceptance publishes the AI assessment. The separate manual OpenAlex button uses the discovery pipeline to find articles.
+The owner can send selected articles’ stored source passages and the research questions to OpenAI for a proposed reading assessment. The app saves the run trace, cited source passage, proposal, and owner decision in PostgreSQL. The owner can enter a private reviewer note. Signing out leaves this database history in place. Acceptance publishes the AI assessment. The separate manual OpenAlex button uses the discovery pipeline to find articles.
 
 ### Questions and deletion requests
 

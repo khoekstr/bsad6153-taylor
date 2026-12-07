@@ -88,7 +88,7 @@ def main():
     rows = [f"| {metric} | {view} | {ui:,} | {db:,} | {'Match' if ui == db else 'Mismatch'} |"
             for (metric, view), ui, db in zip(checks, displayed, direct)]
     report = [
-        "# Public library count verification", "",
+        "## Public library count verification", "",
         f"Checked {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC} against the live Supabase collection "
         "using the signed-out Streamlit views and a separate read-only SQL connection.", "",
         "| Measure | Where to verify in the app | App | SQL | Result |", "|---|---|---:|---:|---|", *rows, "",
@@ -101,7 +101,8 @@ def main():
     ]
     if displayed != direct:
         sys.exit("Counts differ.\n" + "\n".join(rows))
-    (ROOT / "docs/app_verification.md").write_text("\n".join(report), encoding="utf-8")
+    with (ROOT / "docs/app_verification.md").open("a", encoding="utf-8") as evidence:
+        evidence.write("\n\n" + "\n".join(report) + "\n")
     print(*rows, sep="\n")
 
 

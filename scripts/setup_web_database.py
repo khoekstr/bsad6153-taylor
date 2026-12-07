@@ -32,9 +32,6 @@ def main():
         raise ValueError("The local administrator connection is missing.")
     role_url(admin, "library_web_reader", "unused")
     env_path = ROOT / "app" / ".env"
-    migration = (ROOT / "db/migrations/009_web_notebook.sql").read_text().strip()
-    if not migration.endswith("COMMIT;"):
-        raise ValueError("The notebook migration must end with COMMIT.")
     with psycopg.connect(admin, autocommit=True, connect_timeout=6) as db:
         # Keep role creation and password provisioning in one transaction.
         # The migration starts BEGIN; hold its final COMMIT until both roles are ready.
@@ -45,8 +42,22 @@ def main():
         if count == 1:
             raise ValueError("Only one website role exists. Review migration 009 before continuing.")
         if count == 2:
-            print("Website role names already exist. Existing roles and passwords were preserved.")
+            ready = db.execute("""SELECT to_regclass('library_display.favorite_reads') IS NOT NULL
+                AND to_regclass('public.latest_reading_assessments') IS NOT NULL""").fetchone()[0]
+            if not ready:
+                raise ValueError("The current notebook and favorites views are missing.")
+            grants = db.execute("""SELECT
+                has_table_privilege('library_web_reader','library_display.favorite_reads','SELECT')
+                AND has_table_privilege('library_notebook','public.latest_reading_assessments','SELECT')
+                AND has_column_privilege('library_notebook','public.reading_notes','notes','INSERT')
+                AND NOT has_column_privilege('library_web_reader','public.reading_notes','notes','SELECT')""").fetchone()[0]
+            if not grants:
+                raise ValueError("The website grants need review.")
+            print("Website roles, views and core access checks passed. Existing passwords were preserved.")
             return
+        migration = (ROOT / "db/migrations/009_web_notebook.sql").read_text().strip()
+        if not migration.endswith("COMMIT;"):
+            raise ValueError("The notebook migration must end with COMMIT.")
         if env_path.exists():
             settings = dotenv_values(env_path, interpolate=False)
             passwords = {}

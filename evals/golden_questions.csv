@@ -152,7 +152,7 @@ Q11,Are there any articles in my library that haven’t been assessed yet?,looku
 )
 SELECT count(*) AS unassessed_count,
        coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.first_seen_at,p.work_id),'[]'::jsonb) AS articles
-FROM pending p",List all articles with no AI assessment; no arbitrary recent-ten limit. A zero count and empty list explicitly mean none remain. A user assessment alone does not satisfy the AI-assessment check. Missing assessment is not low relevance.,other
+FROM pending p",List all articles with no AI assessment; no arbitrary recent-ten limit. A zero count and empty list explicitly mean none remain. Include an article with a pending proposal until an accepted assessment is published. This is a library-wide count rather than the list eligible for another agent run. Missing assessment is not low relevance.,other
 Q12,"When did the library last successfully collect new papers, and what did that run add?",lookup,"SELECT run_id,started_at,finished_at,trigger,records_fetched,records_inserted,records_updated
 FROM sync_runs WHERE status='success' AND NOT dry_run AND mode='discovery_only'
  AND outcome='completed' AND records_inserted>0 AND finished_at IS NOT NULL
