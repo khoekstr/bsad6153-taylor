@@ -5,7 +5,7 @@ Joshua Weaver’s [Kansas Hunt Weather PR #9](https://github.com/W3av3r82/bsad61
 ## AI comments and my verdicts as judge
 
 | AI comment | Kara's verdict | AI Evidence | Kara's Comments
-| --- | --- | --- |
+| --- | --- | --- | --- |
 | The changed deployment configuration keeps the database credential out of source. | Valid | In `render.yaml`, `APP_DATABASE_URL` uses `sync: false`. The connection code reads the value from the environment. This check covers the PR diff. |Reviewed docs changed in this PR and confirmed no change to documents that protect secrets|
 | The date and town controls use parameterized SQL. | Valid | In `app/read_model.py`, `load_board` passes the town list and selected date separately to `conn.execute` for both daily and hourly records. |Verified %s in the app/read_model.py, ensures placeholders in the query language to enable the user to select what to query|
 | The application has read-only safeguards. Deployment permissions still need verification. | Valid | Both loaders check `current_user` before querying weather data, the connection requests read-only transactions, and the app issues SELECTs. The deployment write-denial check is still listed as pending in the verification record. |The app uses the read only app_reader permissions allowing SELECT queries but not DELETE queries. I checked the website and there's no place that would allow a user to make changes. |
