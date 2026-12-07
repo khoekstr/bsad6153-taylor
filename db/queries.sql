@@ -3,7 +3,7 @@
 -- Ratings predict relevance, not verified quality or personal ratings.
 
 -- Question 1: What are 10 articles rated 5/5 by AI with no recorded reading activity?
--- JOIN: works + assessments. Exclude both notes and recorded user reading status.
+-- JOIN: works + assessments. Use active owner notes for reading activity; a bookmark alone does not count.
 -- Missing activity means not recorded, not definitely unread.
 WITH latest_ai AS (
     SELECT DISTINCT ON (work_id) work_id, value_rating
@@ -14,7 +14,13 @@ SELECT w.title, w.publication_date, a.value_rating AS ai_value_rating
 FROM works w
 JOIN latest_ai a ON a.work_id = w.work_id
 WHERE a.value_rating = 5
-  AND NOT EXISTS (SELECT 1 FROM reading_notes n WHERE n.work_id = w.work_id AND n.deleted_at IS NULL)
+  AND NOT EXISTS (
+      SELECT 1 FROM reading_notes n
+      WHERE n.work_id = w.work_id AND n.deleted_at IS NULL
+        AND (n.import_key IS DISTINCT FROM 'notebook:want-to-read:' || w.work_id
+             OR n.reading_status IS DISTINCT FROM 'not_started'
+             OR NULLIF(btrim(concat_ws(' ', n.notes, n.quoted_passage, n.key_references)), '') IS NOT NULL)
+  )
 ORDER BY w.publication_date DESC NULLS LAST, w.work_id
 LIMIT 10;
 
@@ -58,7 +64,7 @@ WITH latest_ai AS (
     ORDER BY work_id, first_seen_at DESC, assessment_id DESC
 ), noted AS (
     SELECT DISTINCT work_id FROM reading_notes
-    WHERE NULLIF(btrim(notes), '') IS NOT NULL
+    WHERE deleted_at IS NULL AND NULLIF(btrim(notes), '') IS NOT NULL
 )
 SELECT original.title AS article_with_my_notes,
        related.title AS connected_article,

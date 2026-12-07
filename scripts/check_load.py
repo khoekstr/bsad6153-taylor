@@ -40,7 +40,12 @@ def main():
                 found = conn.execute('''SELECT to_jsonb(a),w.openalex_id FROM work_assessments a
                     JOIN works w USING(work_id) WHERE a.import_key=%s''', (key,)).fetchone()
                 assert found and found[1] == source_id, 'Missing/wrong assessment parent'
-                assert all(found[0][k] == value for k, value in assessment.items()), 'Assessment mismatch'
+                # Historical AI batches may contain empty owner fields removed in migration 019.
+                retired = {'is_favorite', 'reading_status', 'come_back_to_it', 'starred_at'}
+                for field, value in assessment.items():
+                    if field in retired and field not in found[0] and value is None:
+                        continue
+                    assert found[0][field] == value, 'Assessment mismatch'
             if connections:
                 actual = {key: (record, source, target) for key, record, source, target in conn.execute('''
                     SELECT c.import_key,to_jsonb(c),f.openalex_id,t.openalex_id

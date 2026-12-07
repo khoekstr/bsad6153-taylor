@@ -126,7 +126,7 @@ def prepare_assessments(path, rows):
         assessment = record['assessment']
         if assessment['assessed_by'] != 'ai' or assessment['review_basis'] != 'abstract':
             raise ValueError('Expected abstract-only AI assessment')
-        if any(assessment.get(k) is not None for k in ('is_favorite', 'reading_status', 'come_back_to_it')):
+        if any(assessment.get(k) is not None for k in ('is_favorite', 'reading_status', 'come_back_to_it', 'starred_at')):
             raise ValueError('AI assessment cannot set personal controls')
         import_key = batch['pilot_id'] + ':' + source_id
         result.append((import_key, source_id, record['abstract_sha256'], assessment))

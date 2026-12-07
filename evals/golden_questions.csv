@@ -9,13 +9,14 @@ FROM works w
 JOIN latest_ai a ON a.work_id = w.work_id
 WHERE a.value_rating = 5
   AND NOT EXISTS (
-      SELECT 1 FROM work_assessments u
-      WHERE u.work_id = w.work_id AND u.assessed_by = 'user'
-        AND u.reading_status IS NOT NULL
+      SELECT 1 FROM reading_notes n
+      WHERE n.work_id = w.work_id AND n.deleted_at IS NULL
+        AND (n.import_key IS DISTINCT FROM 'notebook:want-to-read:' || w.work_id
+             OR n.reading_status IS DISTINCT FROM 'not_started'
+             OR NULLIF(btrim(concat_ws(' ', n.notes, n.quoted_passage, n.key_references)), '') IS NOT NULL)
   )
-  AND NOT EXISTS (SELECT 1 FROM reading_notes n WHERE n.work_id = w.work_id)
 ORDER BY w.publication_date DESC NULLS LAST, w.work_id
-LIMIT 10","Use latest AI relevance rating 5/5, not credibility. Show up to ten ordered by publication date, with deterministic ID tie-breaks. Exclude any recorded notes or reading status. No reading recorded does not prove unread.",baseline
+LIMIT 10","Use latest AI relevance rating 5/5, not credibility. Show up to ten ordered by publication date, with deterministic ID tie-breaks. Exclude active notes or recorded reading activity. A bookmark alone does not count as reading. No reading recorded does not prove unread.",baseline
 Q02,What are the highest-rated articles in my library published in the last 90 days?,lookup,"WITH latest_ai AS (
     SELECT DISTINCT ON (work_id) work_id, value_rating
     FROM work_assessments WHERE assessed_by = 'ai'
@@ -30,7 +31,7 @@ ORDER BY a.value_rating DESC, w.publication_date DESC, w.work_id
 LIMIT 10","Show up to ten titles, dates, and latest AI relevance ratings. Window includes today and the preceding 89 Central calendar dates. Exclude future/unknown dates and missing ratings; recently added is not recently published.",baseline
 Q03,Find the articles I’ve written notes on and show me what I said.,lookup,"SELECT w.work_id,w.title,n.note_id,n.notes,n.reading_status,n.read_at
 FROM reading_notes n JOIN works w USING(work_id)
-WHERE nullif(btrim(n.notes),'') IS NOT NULL
+WHERE n.deleted_at IS NULL AND nullif(btrim(n.notes),'') IS NOT NULL
 ORDER BY w.work_id,n.note_id","For the authenticated owner only, return actual notes linked to their articles; distinguish quoted personal words from AI commentary. Do not infer complete reading from a note. Public visitors must not receive private notes.",baseline
 Q04,"What articles connect to something I’ve already written about, and what is the suggested connection?",compare,"WITH latest_ai AS (
     SELECT DISTINCT ON (work_id) work_id, value_rating
@@ -38,7 +39,7 @@ Q04,"What articles connect to something I’ve already written about, and what i
     ORDER BY work_id, first_seen_at DESC, assessment_id DESC
 ), noted AS (
     SELECT work_id, jsonb_agg(jsonb_build_object('note_id',note_id,'notes',notes) ORDER BY note_id) AS personal_notes FROM reading_notes
-    WHERE NULLIF(btrim(notes), '') IS NOT NULL GROUP BY work_id
+    WHERE deleted_at IS NULL AND NULLIF(btrim(notes), '') IS NOT NULL GROUP BY work_id
 )
 SELECT original.title AS article_with_my_notes, n.personal_notes,
        related.title AS connected_article,
