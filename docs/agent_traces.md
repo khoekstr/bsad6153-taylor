@@ -4,7 +4,7 @@ I tested three workflows in the live Admin View on December 5, 2026.
 
 | Test | Live retest result |
 |---|---|
-| 1. Assess an article with no identifiable AI connection | Pending deployment of the feedback fix to `main` |
+| 1. Assess an article with no identifiable AI connection | Passed — two subsequent relevance-decline tests confirmed the feedback popup and zero assessments saved. |
 | 2. Permanently remove an article | Passed for single-article removal |
 | 3. Retrieve articles from OpenAlex | Passed for manual sync |
 
@@ -28,7 +28,7 @@ I signed in as the owner, opened **Admin View**, and cleared all three checkboxe
 
 **Fix.** The branch now reports how many selected articles had an assessment saved. When the relevance check fails, a popup names the article, explains why no assessment was saved, and lets me keep it in the queue or permanently remove it. I also found that clicking an article title on the live site toggled its checkbox. The branch gives the title its own link so I can open the article independently of selecting it.
 
-**Live retest pending.** After the fix reaches `main` and deploys, I’ll select an article that fails the relevance check and verify the zero-saved count, the named popup, and the keep-or-remove choice. I’ll also check that clicking the title opens the article and leaves its checkbox unchanged.
+**Live retest passed.** During Part E, I tested two articles without identifiable AI relevance across two assessment runs. Both runs correctly declined the articles without generating proposals. The popup explained why the assessments were not saved and allowed me to keep the articles in the queue or remove them.
 
 ## Test 2 — Permanently remove an article
 
@@ -36,7 +36,7 @@ I signed in as the owner, opened **Admin View**, and cleared all three checkboxe
 
 **Fix.** Removal uses Render’s `MANUAL_SYNC_DATABASE_URL`. A login test with its saved value reached the Supabase pooler, which rejected the password for `postgres`. I configured Render to use a dedicated `manual_sync` login and granted it the database permissions for removal and sync.
 
-**Live retest passed.** Using the deployed dropdown and confirmation popup, I successfully removed one article. The branch also replaces the dropdown with a single confirmation listing the checked articles. That multi-select change still needs a live retest after deployment.
+**Live retest passed.** Using the deployed dropdown and confirmation popup, I successfully removed one article. The branch also replaces the dropdown with a single confirmation listing the checked articles. The subsequent Part E live test confirmed that multiple selected articles could be removed through a single confirmation. The confirmation displayed both selected titles, the application reported two articles removed, and the pending assessment count decreased from seven to five.
 
 ## Test 3 — Retrieve articles from OpenAlex
 
