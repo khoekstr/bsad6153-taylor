@@ -48,8 +48,7 @@ CREATE POLICY app_reader_select ON public.work_assessments FOR SELECT TO app_rea
 DROP POLICY IF EXISTS app_reader_select ON public.work_connections;
 CREATE POLICY app_reader_select ON public.work_connections FOR SELECT TO app_reader USING (true);
 
--- Add an explicit SELECT grant for each new data table, starting with sync_runs,
--- sync_state is introduced by migration 005; skip it on pre-migration databases.
+-- The reader checks sync freshness and pipeline progress. Agent grants below require both sync tables.
 DO $$
 BEGIN
   IF to_regclass('public.sync_runs') IS NOT NULL THEN
@@ -64,7 +63,6 @@ BEGIN
   END IF;
 END
 $$;
--- and a matching SELECT policy if RLS is enabled. Then rerun this file.
 -- No blanket grants on future tables: they require an explicit access decision.
 GRANT SELECT ON public.works, public.authorships, public.reading_notes,
   public.work_assessments, public.work_connections, public.sync_runs TO agent_writer;

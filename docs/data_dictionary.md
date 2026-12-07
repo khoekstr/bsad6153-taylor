@@ -1,5 +1,28 @@
 # Data dictionary: personal AI reading library
 
+## Current storage verified December 7, 2026
+
+| Record | Meaning and fields used in the final project |
+|---|---|
+| `works` | One article or uploaded reference. `work_id` is the library ID. OpenAlex identity and source metadata describe the item. `ai_scope` records collection eligibility. |
+| `authorships` | One author credit on a work. `author_openalex_id`, `author_name` and `author_order` identify and order the credited authors. |
+| `reading_notes` | One dated owner entry. `work_id` is optional for standalone notes. `notes`, `quoted_passage` and `key_references` hold the owner's text. `assessed_at` dates a personal assessment. `value_rating` (1–5), `value_reason`, `reading_status`, `is_favorite`, `starred_at` and `come_back_to_it` belong to that entry. `deleted_at` hides a deleted entry from active reading queries. |
+| `note_history` | One prior version of a note. An update trigger saves the old row in `snapshot` with its `note_id` and `changed_at`. Earlier snapshots retain the fields present when captured. |
+| `work_assessments` | One published AI assessment of a work. `assessed_by` must be `ai`. `summary`, `categories`, `value_rating`, `value_reason` and `relevance_reason` describe the assessment. `review_basis`, `assessment_reason` and `model_used` record its basis and origin. Reading-time estimates have their own minutes and basis fields. |
+| `work_connections` | One directed relationship between two works. The type, explanation, evidence, origin and review status describe the suggested link. |
+| `agent_runs` | One assessment run. It records its goal, start and finish times, status, trace steps, tokens and cost. |
+| `agent_proposals` | One proposed assessment from a run. `content` holds the proposed fields, `work_id` derives from that content, and `evidence` records the supporting source. A proposal starts as `pending`. A human decision sets `status` to `accepted` or `rejected`, records `reviewed_at` and optionally saves a private `reviewer_note`. |
+| `sync_state` | One progress record per pipeline. The `state` JSON and update time let the next run resume. |
+| `sync_runs` | One sync attempt, identified by `run_id`. Timing, trigger, mode, preview flag, outcome, counts and status distinguish a completed discovery from a preview, skip or failure. |
+
+A plain **Want to read** bookmark keeps an article on the unread list. Deleted notes are excluded. The latest assessed, active note supplies personal ratings and favorites. Pending proposals count as unpublished until acceptance creates an AI assessment. See the [current diagram, views and installation order](schema.md#current-database-after-migration-019).
+
+### Migration 019 field changes
+
+The migration removed four duplicate fields from `work_assessments`: `reading_status`, `is_favorite`, `come_back_to_it` and `starred_at`. Read those fields from `reading_notes`. It also removed the temporary `reading_notes.legacy_assessment` copy after checking each populated value against its note. Historical note revisions remain in `note_history`.
+
+## Historical definitions and collection observations
+
 After migration 014, each personal rating and reason belongs to a dated reading note. The latest assessed, undeleted note supplies the personal rating for each work. AI ratings and `relevance_reason` remain in `work_assessments`. The dated sections below record the earlier milestone definitions.
 
 

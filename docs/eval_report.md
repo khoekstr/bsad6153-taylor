@@ -23,13 +23,15 @@ The half-point drop came from two grading changes. Q07 lost one point: Milestone
 
 An owner who disagrees with an assessment can reject the proposal, return the article to the queue, and select it for a fresh assessment. In this trial, the owner ran the assessment again and received a new proposal for review. On reassessment after rejection, *Conclusion: Love as the Human Specificity and Artificial Intelligence at Its Service* again received 4/5. Its category changed from Information in the two-article batch to Society in the single-article run. The first screenshot showed a collapsed summary, so comparison of the prose awaits the earlier tool trace.
 
+**December 7 follow-up.** Kara also retested the bookmark toggle on the live site after PR #18 merged and reported that it worked.
+
 ## Failures and retest
 
 Record one primary cause per failed run or missed golden question, including partial credit. Use missing data, stale data, wrong tool, bad parameters, tool or SQL bug, model misreading a correct result, should have declined, or answered beyond the data.
 
 | Question or run | Failed criterion and evidence | Primary cause | Before grade or outcome | Fix commit | After grade or outcome and evidence |
 |---|---|---|---|---|---|
-| E4, run 1 · Breaking the vicious cycle | Trace event 9 requested save_proposal for work 4746 with evidence from the abstract and a proposed rating of 4/5. Event 10 deferred the work because the passage was missing from the supplied source or current work. Event 11 closed the batch. | Bad parameters. The stored abstract says “through institutionalised” and the submitted evidence begins “by institutionalised”. The quote failed the verbatim passage check. | 1 of 2 proposals saved. The AI literacy article reached pending approval with a 5/5 rating. | `e4a114a` | Regression test verified that selecting an abstract passage saves the stored wording, including “through institutionalised”. Live retest of work 4746 pending. |
+| E4, run 1 · Breaking the vicious cycle | Trace event 9 requested save_proposal for work 4746 with evidence from the abstract and a proposed rating of 4/5. Event 10 deferred the work because the passage was missing from the supplied source or current work. Event 11 closed the batch. | Bad parameters. The stored abstract says “through institutionalised” and the submitted evidence begins “by institutionalised”. The quote failed the verbatim passage check. | 1 of 2 proposals saved. The AI literacy article reached pending approval with a 5/5 rating. | `e4a114a` | Regression test verified that selecting an abstract passage saves the stored wording, including “through institutionalised”. December 7 update: after PR #18 merged, Kara reassessed work 4746 on the live site and reported success. |
 
 ### Golden-question failure classification
 
@@ -44,5 +46,7 @@ Record one primary cause per failed run or missed golden question, including par
 | Q13 (partial), Q15 | Answered beyond the data | Q13 offered author names absent from the results. Q15 inferred consensus from titles. |
 
 Across the eleven missed or partial golden answers and one failed assessment batch, seven involved the wrong tool, three answered beyond the data, one misread a correct result and one supplied bad parameters. The most common cause includes gaps in the available tool set. 
+
+**December 7 evidence note.** The [repeated-lookup fix](https://github.com/khoekstr/bsad6153-taylor/commit/aa52bdb) stops a repeated chatbot lookup. The seven wrong-tool grades above concern missing coverage for notes, categories, authors, and period comparisons. The available run records do not establish a before/after improvement for those seven questions. The published scores remain tied to the original run.
 
 The mean golden cost rose about $0.000015 per question. Median latency increased 1.310 seconds and maximum latency increased 2.778 seconds. The two runs do not isolate a causal commit for these changes.

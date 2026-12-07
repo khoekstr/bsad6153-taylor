@@ -7,6 +7,34 @@ from app import agent_workspace as workspace, assessment_agent as agent
 
 
 class AssessmentBoundaryTests(unittest.TestCase):
+    def test_individual_review_controls(self):
+        from streamlit.testing.v1 import AppTest
+        script = """from app.agent_workspace import assessment_card
+for pid in (10, 20):
+    assessment_card(dict(proposal_id=pid, work_id=pid, title=f'Paper {pid}', status='pending',
+        content={}, evidence={'passage': 'Saved source passage'}, want_to_read=False,
+        source_url=None, doi=None, pdf_url=None, openalex_id=None))
+"""
+        for decision, confirm in (("accepted", True), ("rejected", True), ("rejected", False)):
+            for note in ("", "Check the methods section"):
+                with self.subTest(decision=decision, confirm=confirm, note=note), \
+                        patch.object(workspace, "require_owner"), patch.object(agent, "connection") as connect:
+                    db = connect.return_value.__enter__.return_value
+                    app = AppTest.from_string(script).run()
+                    app.text_area(key="review_note_10").set_value("Other proposal")
+                    app.text_area(key="review_note_20").set_value(note)
+                    app.button(key=f"{decision}-20").click().run()
+                    if decision == "rejected":
+                        db.execute.assert_not_called()
+                        key = "confirm_rejection" if confirm else "cancel_rejection"
+                        app.button(key=key).click().run()
+                    self.assertFalse(list(app.exception))
+                    if confirm:
+                        db.execute.assert_called_once()
+                        self.assertEqual(db.execute.call_args.args[1], (decision, note or None, 20))
+                    else:
+                        db.execute.assert_not_called()
+
     def test_relevance_decisions_apply_only_to_the_displayed_article(self):
         row = dict(work_id=7, title="Reciprocal teaching", openalex_id=None, doi=None)
         for choice in ("keep", "remove", "error"):

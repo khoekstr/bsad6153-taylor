@@ -26,53 +26,58 @@ def role_url(admin, role, password):
     return urlunsplit(parts._replace(netloc=credentials + "@" + endpoint))
 
 
+def website_passwords(env_path, admin):
+    if env_path.exists():
+        settings = dotenv_values(env_path, interpolate=False)
+        passwords = {}
+        for key, role in ROLES.items():
+            value = settings.get(key) or ""
+            password = unquote(urlsplit(value).password or "")
+            if not password or value != role_url(admin, role, password):
+                raise ValueError("The existing app/.env needs review. It was preserved.")
+            passwords[role] = password
+    else:
+        passwords = {role: secrets.token_urlsafe(36) for role in ROLES.values()}
+        # Persist the credentials first. A failed transaction can reuse them on retry.
+        flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+        with os.fdopen(os.open(env_path, flags, 0o600), "w", encoding="utf-8") as private_file:
+            for key, role in ROLES.items():
+                private_file.write(f"{key}={role_url(admin, role, passwords[role])}\n")
+    return passwords
+
+
 def main():
     admin = os.getenv("DATABASE_URL") or dotenv_values(ROOT / ".env").get("DATABASE_URL")
     if not admin:
         raise ValueError("The local administrator connection is missing.")
     role_url(admin, "library_web_reader", "unused")
     env_path = ROOT / "app" / ".env"
-    migration = (ROOT / "db/migrations/009_web_notebook.sql").read_text().strip()
-    if not migration.endswith("COMMIT;"):
-        raise ValueError("The notebook migration must end with COMMIT.")
-    with psycopg.connect(admin, autocommit=True, connect_timeout=6) as db:
-        # Keep role creation and password provisioning in one transaction.
-        # The migration starts BEGIN; hold its final COMMIT until both roles are ready.
-        db.execute("BEGIN")
+    with psycopg.connect(admin, connect_timeout=6) as db:
         db.execute("SELECT pg_advisory_xact_lock(6153, 9)")
+        ready = db.execute("""SELECT to_regclass('library_display.favorite_reads') IS NOT NULL
+            AND to_regclass('public.latest_reading_assessments') IS NOT NULL""").fetchone()[0]
+        if not ready:
+            raise ValueError("Apply the current schema before setting up website access.")
         count = db.execute("SELECT count(*) FROM pg_roles WHERE rolname = ANY(%s)",
                            (list(ROLES.values()),)).fetchone()[0]
         if count == 1:
-            raise ValueError("Only one website role exists. Review migration 009 before continuing.")
-        if count == 2:
-            print("Website role names already exist. Existing roles and passwords were preserved.")
-            return
-        if env_path.exists():
-            settings = dotenv_values(env_path, interpolate=False)
-            passwords = {}
-            for key, role in ROLES.items():
-                value = settings.get(key) or ""
-                password = unquote(urlsplit(value).password or "")
-                if not password or value != role_url(admin, role, password):
-                    raise ValueError("The existing app/.env needs review. It was preserved.")
-                passwords[role] = password
-        else:
-            passwords = {role: secrets.token_urlsafe(36) for role in ROLES.values()}
-            # Persist the credentials first. A failed transaction can reuse them on retry.
-            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
-            with os.fdopen(os.open(env_path, flags, 0o600), "w", encoding="utf-8") as private_file:
-                for key, role in ROLES.items():
-                    private_file.write(f"{key}={role_url(admin, role, passwords[role])}\n")
-        _, boundary, body = migration.partition("\nBEGIN;")
-        if not boundary:
-            raise ValueError("The notebook migration must contain BEGIN.")
-        db.execute(body.removesuffix("COMMIT;"))
-        for role, password in passwords.items():
-            verifier = db.pgconn.encrypt_password(password.encode(), role.encode(), b"scram-sha-256")
-            db.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(
-                sql.Identifier(role), sql.Literal(verifier.decode("ascii"))))
-        db.execute("COMMIT")
-    print("Website database roles are provisioned. Local website credentials are in ignored app/.env.")
+            raise ValueError("Only one website role exists. Check the existing logins.")
+        if count == 0:
+            for role, password in website_passwords(env_path, admin).items():
+                verifier = db.pgconn.encrypt_password(password.encode(), role.encode(), b"scram-sha-256")
+                db.execute(sql.SQL("CREATE ROLE {} LOGIN NOINHERIT PASSWORD {}").format(
+                    sql.Identifier(role), sql.Literal(verifier.decode("ascii"))))
+        db.execute((ROOT / "db/web_permissions.sql").read_text(encoding="utf-8"))
+        grants = db.execute("""SELECT
+            has_table_privilege('library_web_reader','library_display.favorite_reads','SELECT')
+            AND has_table_privilege('library_notebook','public.latest_reading_assessments','SELECT')
+            AND has_column_privilege('library_notebook','public.reading_notes','notes','INSERT')
+            AND NOT has_column_privilege('library_web_reader','public.reading_notes','notes','SELECT')""").fetchone()[0]
+        if not grants:
+            raise ValueError("The website grants need review.")
+    print("Website roles, views and core access checks passed.")
+    if count == 0:
+        print("Local website credentials are in ignored app/.env.")
 
 
 if __name__ == "__main__":

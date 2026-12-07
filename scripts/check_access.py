@@ -1,4 +1,4 @@
-"""Prove app_reader can read but cannot write. No test changes are committed."""
+"""Verify course reader and pending-proposal review privileges without committing changes."""
 import os
 from pathlib import Path
 
@@ -9,13 +9,13 @@ from psycopg import sql
 ROOT = Path(__file__).resolve().parents[1]
 TABLES = {'works': 'title', 'authorships': 'work_id', 'reading_notes': 'work_id',
           'work_assessments': 'work_id', 'work_connections': 'from_work_id',
-          'sync_state': 'pipeline', 'sync_runs': 'status'}
+          'sync_state': 'pipeline', 'sync_runs': 'status', 'agent_runs': 'goal', 'agent_proposals': 'content'}
 
 
 def check(conn):
-    user = conn.execute('SELECT current_user').fetchone()[0]
+    user, login = conn.execute('SELECT current_user, session_user').fetchone()
     print('Database user:', user)
-    if user != 'app_reader':
+    if (user, login) != ('app_reader', 'app_reader'):
         print('[FAIL] Refusing permission tests with another role.')
         return 1
     failed = False
@@ -38,6 +38,16 @@ def check(conn):
             sql.SQL('INSERT INTO public.{} ({}) SELECT {} FROM public.{} WHERE false').format(
                 sql.Identifier(table), sql.Identifier(column), sql.Identifier(column), sql.Identifier(table)),
         ]
+        probes.append(sql.SQL('UPDATE public.{} SET {} = {} WHERE false').format(
+            sql.Identifier(table), sql.Identifier(column), sql.Identifier(column)))
+        writable = conn.execute("""SELECT attname FROM pg_attribute
+            WHERE attrelid = %s::regclass AND attnum > 0 AND NOT attisdropped
+              AND has_column_privilege(current_user, attrelid, attnum, 'UPDATE')""",
+            ('public.' + table,)).fetchall()
+        expected = {'status', 'reviewed_at', 'reviewer_note'} if table == 'agent_proposals' else set()
+        if {name for name, in writable} != expected:
+            print('[FAIL] Unexpected writable columns:', table)
+            failed = True
         for query in probes:
             print(query.as_string(conn) + ';')
             try:
@@ -48,6 +58,19 @@ def check(conn):
             else:
                 print('[FAIL] Write command was permitted; no rows changed.')
                 failed = True
+    with conn.transaction(force_rollback=True):
+        pending = conn.execute("SELECT proposal_id FROM public.agent_proposals WHERE status='pending' ORDER BY proposal_id LIMIT 1").fetchone()
+        if pending:
+            changed = conn.execute("""UPDATE public.agent_proposals SET status='rejected',
+                reviewed_at=now(), reviewer_note='rollback-only access test'
+                WHERE proposal_id=%s AND status='pending' RETURNING proposal_id""", pending).fetchone()
+            if changed != pending:
+                print('[FAIL] Pending proposal could not be reviewed.')
+                failed = True
+            else:
+                print('Pending proposal review succeeded inside a rolled-back transaction.')
+        else:
+            print('Review column grants checked; a pending fixture is needed to exercise a row transition.')
     if conn.execute("SELECT has_schema_privilege(current_user,'public','CREATE')").fetchone()[0]:
         print('[FAIL] Unexpected CREATE permission on public schema.')
         failed = True

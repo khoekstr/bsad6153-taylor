@@ -1,6 +1,53 @@
 # Reading library schema
 
-## Assessment storage after migration 014
+## Current database after migration 019
+
+Verified in Supabase on December 7, 2026. The library has ten project tables and two views. An article can have multiple published AI assessments and multiple dated owner notes. A reviewer's decision and optional note belong to the particular proposal being reviewed.
+
+```mermaid
+erDiagram
+    works ||--o{ authorships : credits
+    works |o--o{ reading_notes : "optional article"
+    reading_notes ||--o{ note_history : "previous versions"
+    works ||--o{ work_assessments : "published AI assessments"
+    works ||--o{ work_connections : "source article"
+    works ||--o{ work_connections : "related article"
+    agent_runs ||--o{ agent_proposals : produces
+    works |o--o{ agent_proposals : "article derived from content"
+    sync_state {
+        text pipeline PK
+        jsonb state
+    }
+    sync_runs {
+        uuid run_id PK
+        text mode
+        text outcome
+    }
+```
+
+New proposals require a work ID. The foreign key is nullable for historical proposals that predate that rule. The two sync tables record pipeline progress and run history independently. Accepting a pending proposal inserts an AI assessment with the import key `agent-proposal:<proposal_id>`. Rejection records the decision and lets the article enter a later assessment run.
+
+| View | What one row means |
+|---|---|
+| `public.latest_reading_assessments` | The most recent assessed, undeleted note for a work, with note ID breaking ties. The view uses the caller's access rights. |
+| `library_display.favorite_reads` | The work ID and display order of an eligible favorite. Its latest personal assessment must mark it as a favorite and its latest AI assessment must have a summary. |
+
+### Installation order for an empty database
+
+1. Run [db/schema.sql](../db/schema.sql) once as the database administrator. It creates the project tables, indexes, triggers, views and row-level security through migration 019. The loader's `--init-schema` option executes this same file.
+2. Run [db/roles.sql](../db/roles.sql) for the course reader and agent writer. Set their passwords privately. The reader can record only the status, review time and reviewer note on a pending proposal.
+3. From the repository root, run `python scripts/setup_web_database.py` with the administrator connection configured locally. It provisions the public reader and owner notebook logins on first use and applies [website permissions](../db/web_permissions.sql). Existing logins keep their passwords.
+4. For Admin View discovery and removal, create the `manual_sync` login with a private password and run [db/manual_sync_permissions.sql](../db/manual_sync_permissions.sql). Configure each feature with its dedicated connection as described in [app setup](../app/README.md).
+
+For an existing database, apply only migrations missing from that installation. Supabase is through 019. A fresh install already includes those schema changes.
+
+### December 7 verification
+
+After Kara ran migration 019, a read-only check confirmed the five retired columns were absent. Supabase contained 1,182 AI assessments. The latest-reading view returned 19 rows and the public favorites view returned one. All seven business queries ran. Using the course reader, all 12 SQL-backed golden references passed. Q13–Q15 are designed to decline and have no reference SQL.
+
+On disposable PostgreSQL 17, the fresh install matched the live project columns, constraints, indexes, trigger definitions, views, row policies, and the five application roles’ table and column grants. The 106 automated tests passed on both the fresh install and a separate upgrade fixture. On the upgrade, all 12 reference answers were identical before and after 019. Both paths exercised acceptance, rejection with a note and duplicate prevention.
+
+## Historical transition at migration 014
 
 Each owner Save records one dated reading note, including any rating, reason, favorite and reading status. My reading uses the most recent assessed, undeleted note for each article, ordered by assessment time and then note ID. Earlier notes retain their values. The public favorites view exposes only eligible work IDs and their display order.
 

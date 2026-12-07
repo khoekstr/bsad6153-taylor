@@ -103,17 +103,23 @@ def add_form():
                 st.warning(str(error))
 
 
-@st.dialog("Reject this assessment?")
-def confirm_rejection(pid, title):
+def clear_rejection():
+    st.session_state.pop("pending_rejection", None)
+
+
+@st.dialog("Reject this assessment?", on_dismiss=clear_rejection)
+def confirm_rejection(pid, title, note):
     require_owner()
     st.text(title)
     st.write("Rejecting this assessment will return the article to **Articles Pending Assessment**. "
              "You can assess it again when you next select **Start AI Assessment**.")
     cancel, confirm = st.columns(2)
     if cancel.button("Cancel", key="cancel_rejection"):
+        clear_rejection()
         st.rerun()
     if confirm.button("Confirm rejection", key="confirm_rejection"):
-        result = review(pid, "rejected", "")
+        result = review(pid, "rejected", note)
+        clear_rejection()
         st.session_state["agent_review_notice"] = (
             "Assessment rejected. Article returned to Articles Pending Assessment."
             if result else "This assessment was already reviewed.")
@@ -375,7 +381,7 @@ def workspace():
             if len(pending) > 1:
                 st.button("Approve all pending assessments", key="approve_all", on_click=accept_displayed,
                           args=(tuple(p["proposal_id"] for p in pending),),
-                          help="Approve every assessment shown here. Each approved assessment is added to your library.")
+                          help="Approve every displayed assessment without review notes. To save a note, approve that article individually.")
         else:
             st.caption("No assessments awaiting approval.")
     with st.expander("Add more Articles", expanded=False):
@@ -454,14 +460,29 @@ def assessment_card(item):
             st.text(content.get("value_reason") or "Unavailable")
             minutes = content.get("estimated_reading_minutes")
             st.caption(f"Estimated reading time · {minutes} min" if minutes else "Estimated reading time unavailable")
+            evidence = item.get("evidence") or {}
+            st.markdown("**Supporting passage**")
+            st.text(evidence.get("passage") or "No passage recorded for this proposal.")
+            source = external_url(evidence.get("source_url"))
+            if source:
+                st.link_button("Open evidence source", source)
         if status == "pending":
+            with details.expander("Add a review note (optional)", expanded=False):
+                note = st.text_area("Review note", key=f"review_note_{pid}")
             with actions.container(horizontal=True, horizontal_alignment="right", gap="small"):
                 accept = st.button("Approve", key=f"accepted-{pid}",
                                    help="Add this AI assessment to your library.")
                 reject = st.button("Reject", key=f"rejected-{pid}",
                                    help="Return this article to the queue for a fresh AI assessment.")
             if reject:
-                confirm_rejection(pid, item["title"])
+                st.session_state["pending_rejection"] = pid
+            if st.session_state.get("pending_rejection") == pid:
+                confirm_rejection(pid, item["title"], note)
             if accept:
-                accept_displayed((pid,))
+                result = review(pid, "accepted", note)
+                if result:
+                    st.cache_data.clear()
+                st.session_state["agent_review_notice"] = (
+                    "Assessment added to your library." if result else "This assessment was already reviewed."
+                )
                 st.rerun()
