@@ -130,8 +130,7 @@ For the private assessment batches, use each batch's stable path on reruns:
 .\.venv\Scripts\python.exe ingest/load.py --assessments C:/BSAD6153/planning/assessments/remaining_assessments.json
 ```
 
-Only for the FIRST setup of an empty database, add `--init-schema`. It refuses existing
-public tables and never drops them. Schema creation commits separately; data loading
+For an empty database, `--init-schema` installs the current schema through migration 019. The loader refuses to initialize a database with existing public tables. Follow the [role setup steps](../docs/schema.md#installation-order-for-an-empty-database) before using the app. Schema creation commits separately; data loading
 uses one transaction so a failure cannot leave half a batch loaded. Do not use
 `--init-schema` for the duplicate-check run.
 

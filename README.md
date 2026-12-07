@@ -10,6 +10,8 @@ Configure the public reader's `APP_DATABASE_URL` in the ignored `app/.env` as
 described in [app setup](app/README.md). Run `python -m streamlit run app/streamlit_app.py`
 and open the local URL printed in the terminal.
 
+For a new database, follow the [installation order through migration 019](docs/schema.md#installation-order-for-an-empty-database). The [current data dictionary](docs/data_dictionary.md#current-storage-verified-december-7-2026) identifies where reading notes, published assessments and proposal decisions are stored.
+
 GitHub Actions discovers papers through OpenAlex and stores them in Supabase. The owner reviews proposed AI assessments in Admin View. Approval publishes the assessment to the library. Signed-in users can ask the chatbot questions grounded in library queries.
 
 ---

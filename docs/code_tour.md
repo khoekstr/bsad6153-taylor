@@ -1,12 +1,12 @@
 # Code tour
 
-## December 7, 2026 Â· Follow one article
+## December 7, 2026 · Follow one article
 
-1. A scheduled or manually dispatched GitHub workflow calls `ingest/sync.py`. Follow `discover` for the OpenAlex requests and selection, then `upsert_rows` for the work and its author credits. The pipeline records the result in `sync_runs`. The owner's extra discovery button calls the same module with `--extra-discovery`. [Sync code](../ingest/sync.py) Â· [Workflow](../.github/workflows/sync.yml)
+1. A scheduled or manually dispatched GitHub workflow calls `ingest/sync.py`. Follow `discover` for the OpenAlex requests and selection, then `upsert_rows` for the work and its author credits. The pipeline records the result in `sync_runs`. The owner's extra discovery button calls the same module with `--extra-discovery`. [Sync code](../ingest/sync.py) · [Workflow](../.github/workflows/sync.yml)
 2. Admin View selects an eligible work and passes its ID to `assessment_agent.run`. The agent reads its stored source, and `save_proposal` checks the cited passage against the record before inserting a pending proposal. [Assessment code](../app/assessment_agent.py)
-3. `assessment_card` shows the proposal and supporting passage. `review` checks owner sign-in and updates a pending decision through `app_reader`. Acceptance triggers publication in the same database transaction. A rejected work can be assessed again. [Review controls](../app/agent_workspace.py) Â· [Publication trigger](../db/migrations/017_assessment_value_reason.sql)
-4. The public library uses `reader_connection` and `fetch_papers` to display eligible saved assessments. `freshness_banner` shows the last successful discovery check. Owner reading notes use a separate login and the latest active note assessment. [Public views](../app/streamlit_app.py) Â· [Notebook access](../app/library_access.py)
-5. The chatbot reads library data through fixed tools. `_read_rows` checks the database identity and opens a read-only transaction. `answer_question` returns the answer with its tool trace and usage. [Chat tools](../app/chat_tools.py) Â· [Chat and trace](../app/chatbot.py)
+3. `assessment_card` shows the proposal and supporting passage. `review` checks owner sign-in and updates a pending decision through `app_reader`. Acceptance triggers publication in the same database transaction. A rejected work can be assessed again. [Review controls](../app/agent_workspace.py) · [Publication trigger](../db/migrations/017_assessment_value_reason.sql)
+4. The public library uses `reader_connection` and `fetch_papers` to display eligible saved assessments. `freshness_banner` shows the last successful discovery check. Owner reading notes use a separate login and the latest active note assessment. [Public views](../app/streamlit_app.py) · [Notebook access](../app/library_access.py)
+5. The chatbot reads library data through fixed tools. `_read_rows` checks the database identity and opens a read-only transaction. `answer_question` returns the answer with its tool trace and usage. [Chat tools](../app/chat_tools.py) · [Chat and trace](../app/chatbot.py)
 
 ## Original Milestone 4 review
 
