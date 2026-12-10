@@ -32,6 +32,12 @@ The app holds the database credentials and executes the queries. OpenAI receives
 | Never promise to perform an action. | **Code and database** restrict tool operations to reads. The **prompt** prohibits promises in the generated text. |
 | Never infer trustworthiness or quality from citation totals or relevance ratings, or give advice outside the library's scope. | **Prompt only.** |
 
+### Reading activity for chatbot recommendations (7.3 draft)
+
+Implementation and verification pending. For questions about papers I haven’t recorded reading, the app will require an owner-authorized lookup of active reading activity. Instructor access to chat does not grant access to this lookup. A bookmark by itself and a soft-deleted note do not count as reading activity.
+
+The response will list matching papers as having **no reading activity recorded** and will use only the identifiers, titles, dates and ratings needed for the result. Private note text stays out of the response, model input and chat trace. If the lookup is unavailable, the app will decline. If the lookup succeeds with zero records, it will say there are no matches. Similarities or connections the chatbot draws between papers remain suggestions to verify against the sources.
+
 ## Answer trace
 
 **Show tool trace** displays each call's arguments and row count or error, total input and output tokens across model calls, estimated cost in US dollars, and elapsed time including database calls. The app uses the standard GPT-5 mini rates per million tokens of $0.25 for input, $0.025 for cached input, and $2.00 for output. Estimates use the usage reported in completed API responses. [OpenAI model pricing](https://developers.openai.com/api/docs/models/gpt-5-mini)
