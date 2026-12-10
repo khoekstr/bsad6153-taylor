@@ -48,7 +48,7 @@ Public view:  User identified right away the main screen was recent publications
 
 
 
-Chatbot: I provided the Instructor log in via Teams chat and they were able to log in no problem. It took the user a almost a minute to find the chatbot on the bottom right hand corner. User was able to put the question in and select ask easy enough and saw the answer, noting and correctly assuming what citations referred to.  Also, clearly able to determine the data did not have access to the 'media attention.' At one point the user wanted to reference their question, but it no longer in the chat window.
+Chatbot: I provided the password in via Teams chat and they were able to log in no problem. It took the user a almost a minute to find the chatbot on the bottom right hand corner. User was able to put the question in and select ask easy enough and saw the answer, noting and correctly assuming what citations referred to.  Also, clearly able to determine the data did not have access to the 'media attention.' At one point the user wanted to reference their question, but it no longer in the chat window.
 
 
 
