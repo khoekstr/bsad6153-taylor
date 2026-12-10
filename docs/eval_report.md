@@ -50,3 +50,16 @@ Across the eleven missed or partial golden answers and one failed assessment bat
 **December 7 evidence note.** The [repeated-lookup fix](https://github.com/khoekstr/bsad6153-taylor/commit/aa52bdb) stops a repeated chatbot lookup. The seven wrong-tool grades above concern missing coverage for notes, categories, authors, and period comparisons. The available run records do not establish a before/after improvement for those seven questions. The published scores remain tied to the original run.
 
 The mean golden cost rose about $0.000015 per question. Median latency increased 1.310 seconds and maximum latency increased 2.778 seconds. The two runs do not isolate a causal commit for these changes.
+
+## 7.3 follow-up · Reading activity regression checks
+
+Results pending. These checks apply to the planned reading-activity lookup and do not change the historical Milestone 5 or 6 grades. Use the corrected Q01 reference from the database cleanup and compare against the same data snapshot. Record the tested commit and actual outcomes here after implementation.
+
+| Check | Expected result |
+| --- | --- |
+| Q01 as the signed-in owner | Return up to ten papers whose latest AI interest rating is 5/5, newest first with a consistent ID tie-break. Label them “No reading activity recorded.” |
+| Bookmarks and notes | A bookmark alone keeps a paper eligible. Active reading activity excludes it. A soft-deleted note alone does not exclude it. |
+| Required query unavailable even though ratings are available | Return a fixed decline and omit reading-status claims. |
+| Required query succeeds with zero matches | Report zero matches. |
+| Instructor and signed-out visitor | The instructor can use normal chat but cannot query the owner’s reading activity. The signed-out visitor cannot use chat. Private notebook text stays out of responses and traces. |
+| Q02 as a regression check | The recent ratings lookup still works without a reading-activity filter. |

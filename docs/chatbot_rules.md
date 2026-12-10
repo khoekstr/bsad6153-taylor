@@ -32,6 +32,12 @@ The app holds the database credentials and executes the queries. OpenAI receives
 | Never promise to perform an action. | **Code and database** restrict tool operations to reads. The **prompt** prohibits promises in the generated text. |
 | Never infer trustworthiness or quality from citation totals or relevance ratings, or give advice outside the library's scope. | **Prompt only.** |
 
+### Reading activity for chatbot recommendations (7.3 draft)
+
+Implementation and verification pending. For questions about papers I haven’t recorded reading, the app will require an owner-authorized lookup of active reading activity. Instructor access to chat does not grant access to this lookup. A bookmark by itself and a soft-deleted note do not count as reading activity.
+
+The response will list matching papers as having **no reading activity recorded** and will use only the identifiers, titles, dates and ratings needed for the result. Private note text stays out of the response, model input and chat trace. If the lookup is unavailable, the app will decline. If the lookup succeeds with zero records, it will say there are no matches. Similarities or connections the chatbot draws between papers remain suggestions to verify against the sources.
+
 ## Answer trace
 
 For new questions, **Show tool trace** lists lookups in execution order and identifies the automatic freshness check. Each lookup shows elapsed time and the returned rows, an empty result, or a short error. Compare the paper IDs, titles, dates and measurements with the generated answer above it. The preview keeps up to 20 rows per call and 240 characters per text field. Invalid arguments are omitted.

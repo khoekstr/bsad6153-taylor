@@ -32,15 +32,44 @@ your baseline log plus two more. Time yourself again so you can compare with you
 
 
 
-|11/29|what to read|Public Explore|1|Compared to baseline, it was helpful in finding and article, but as Joshua noted in is feedback the topics are too  wide. The public view needs a Category filter.|I wish I knew that the functionality changes I made to the sign in website did not apply to the public view.  |1|
+|11/29|what to read|Public Explore|1|Compared to baseline, it was helpful in finding and article, but as Joshua noted in is feedback the topics are too  wide. The public view needs a Category filter.|I wish I knew that the functionality changes I made to the sign in website did not apply to the public view.|1|
 |-|-|-|-|-|-|-|
 
-**Notes on anything that went wrong, or that I didn't trust:  AI didn't realize I wanted the explore and discover views to be the same on public view and my view with the only exception that the public view doesn't have access to my notes.  I will have to change that on the next PR #12.** 
+**Notes on anything that went wrong, or that I didn't trust:  AI didn't realize I wanted the explore and discover views to be the same on public view and my view with the only exception that the public view doesn't have access to my notes.  I will have to change that on the next PR #12.**
 
 
 
-||what to read|Signed in Discover|||||
+|12/3|what to read|Signed in Recent Publications, chat bot|1|Compared to baseline, yes was much easier.|Chatbot can give me recommendations to read, but doesn't know what I already read.|3|
 |-|-|-|-|-|-|-|
 
 **Notes on anything that went wrong, or that I didn't trust:**
+
+
+
+|12/3|what to read|Signed in Recent Publications, chat bot|1|Compared to baseline, yes was much easier.|Chatbot can give me most cited scholarly citations, but most are from 2019-2023. I asked most cited in last 90 days and it couldn't answer.  The bot can't combine the two tools.|3|
+|-|-|-|-|-|-|-|
+
+**Notes on anything that went wrong, or that I didn't trust: I don't trust the chat bot.  The tools are too restrictive, it doesn't help with much that I can't get from the explore view more confidently. I do want to consider adding citations as a feature on the explore page.**
+
+
+
+|12/5|Assess Articles|Signed in Admin, Assessment workflow|10|functionality did not exist in baseline, but I suppose i could have used a LLM to search the web for articles of interest and give me summaries... I did this at the beginning to narrow my interests for the initial 500 ingest. |In M4 I deviated from instructions to create two new roles for the app (one public and one private).  But then for M5 and M6 i followed the instructions to expand app\_reader.  A better design would have been created new roles for these as it would have been nice to keep app\_reader the read only of the entire database for quality checks.  Then have the app use specified roles with different granted permissions for different tasks. |4|
+|-|-|-|-|-|-|-|
+
+**Notes on anything that went wrong, or that I didn't trust: It's an LLM doing the assessment so it could change every time.  There is nothing that the AI did 'wrong' but I tweaked the workflow functionality substantially as I tested.  Also, it's a bit suspicious that everything new seems to be getting a rating of 4/5.  I don't fully trust the ratings.  Also, the current design is exactly what I envisioned.  I wanted the assessment to take into consideration my notes and my ratings and use that it improve it's ratings.  I realize that was probably a bit too ambitious for this.  The current design is using the ingest/search\_preferences.json to identify search interests for the syncs.  So to change what is pulled in, I would have to change that document.  And the assessments is using docs/questions.md and app/assessment\_agent.py for ratings.  Neither of those docs are automatically updated based on my interactions, notes or personal ratings.**  
+
+
+
+|12/7||||||4|
+|-|-|-|-|-|-|-|
+
+**Notes on anything that went wrong, or that I didn't trust:** 
+
+
+
+
+
+**Other things I wish I new:**
+
+
 
