@@ -40,6 +40,10 @@ The response will list matching papers as having **no reading activity recorded*
 
 ## Answer trace
 
+For new questions, **Show tool trace** lists lookups in execution order and identifies the automatic freshness check. Each lookup shows elapsed time and the returned rows, an empty result, or a short error. Compare the paper IDs, titles, dates and measurements with the generated answer above it. The preview keeps up to 20 rows per call and 240 characters per text field. Invalid arguments are omitted.
+
+**Download trace (IDs and measurements)** saves a JSON copy without the question, answer, paper titles or venue names. Earlier Milestone 5 runs captured counts and statuses. Per-call timings and returned rows are unavailable for those runs. The recorded examples below retain their original evidence.
+
 **Show tool trace** displays each call's arguments and row count or error, total input and output tokens across model calls, estimated cost in US dollars, and elapsed time including database calls. The app uses the standard GPT-5 mini rates per million tokens of $0.25 for input, $0.025 for cached input, and $2.00 for output. Estimates use the usage reported in completed API responses. [OpenAI model pricing](https://developers.openai.com/api/docs/models/gpt-5-mini)
 ## Part E — Manual problem-input tests
 

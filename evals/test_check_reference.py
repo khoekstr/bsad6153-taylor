@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from evals.check_reference import FIELDS, ROOT, check, read_questions, compare_reports
 
@@ -12,6 +12,21 @@ from evals.check_reference import FIELDS, ROOT, check, read_questions, compare_r
 class ContractTests(unittest.TestCase):
     def setUp(self):
         self.rows = read_questions(ROOT/'evals/golden_questions.csv')
+
+    def test_runner_stops_before_spending_or_opening_results_on_bad_reference(self):
+        from evals import run_evals
+        report = {'results': [{'id': 'Q03', 'status': 'fail', 'reason': 'sql_error'}]}
+        with tempfile.TemporaryDirectory() as temp:
+            result_path = Path(temp) / 'results.csv'
+            with patch.dict(os.environ, CHATBOT_DATABASE_URL='fixture', OPENAI_API_KEY='fixture'), \
+                    patch('sys.argv', ['run_evals', '--output', str(result_path)]), \
+                    patch.object(run_evals.psycopg, 'connect'), patch.object(run_evals, 'check', return_value=report), \
+                    patch.object(run_evals, 'run_question') as model, \
+                    self.assertRaises(SystemExit), patch('sys.stderr') as stderr:
+                run_evals.main()
+            self.assertIn('Q03 (sql_error)', str(stderr.write.call_args_list))
+            model.assert_not_called()
+            self.assertFalse(result_path.exists())
 
     def test_agreed_set_and_sources(self):
         self.assertEqual(len(self.rows), 15)
@@ -88,6 +103,26 @@ class ReaderSafetyTests(unittest.TestCase):
         self.assertIn(results[1]['sqlstate'], ('42501', '25006'))
         self.assertEqual(results[2]['reason'], 'sql_error')
         self.assertEqual(results[3]['rows'], [('on','app_reader')])
+
+    def test_reading_activity_and_unpublished_proposal(self):
+        questions = read_questions(ROOT/'evals/golden_questions.csv')
+        # These read-only fixtures shadow the real tables for each query.
+        fixture = """WITH works(work_id,title,publication_date,first_seen_at) AS
+            (SELECT i,i::text,current_date,now() FROM generate_series(1,4) i),
+            work_assessments(work_id,assessed_by,value_rating,first_seen_at,assessment_id) AS
+            (SELECT i,'ai',5,now(),i FROM generate_series(1,3) i),
+            reading_notes(work_id,deleted_at,import_key,reading_status,notes,quoted_passage,key_references) AS
+            (VALUES (1,NULL::timestamptz,'notebook:want-to-read:1','not_started',NULL::text,NULL::text,NULL::text),
+                    (2,now(),'old','complete','old note',NULL,NULL),
+                    (3,NULL,'active','complete','current note',NULL,NULL)),
+            agent_proposals(work_id,status) AS (VALUES (4,'pending'))"""
+        with self.connect() as conn:
+            conn.read_only = True
+            unread = conn.execute(fixture + ', ' + questions[0]['reference_sql'].removeprefix('WITH ')).fetchall()
+            self.assertEqual([row[0] for row in unread], ['1', '2'])
+            count, unassessed = conn.execute(fixture + ', ' + questions[10]['reference_sql'].removeprefix('WITH ')).fetchone()
+            self.assertEqual(count, 1)
+            self.assertEqual([row['work_id'] for row in unassessed], [4])
 
     def test_no_pending_articles_is_an_explicit_nonempty_answer(self):
         questions = read_questions(ROOT/'evals/golden_questions.csv')

@@ -4,15 +4,15 @@
 **My decision:** What AI material should I read or watch next, given my available time, learning interests, and what I have already consumed?
 **Website:** [AI Research Discovery](https://karataylor.live)
 
-To run locally, open a terminal in the repository root, activate your Python 3.12
+To run the app locally against the configured library database, open a terminal in the repository root, activate your Python 3.12
 virtual environment, and run `python -m pip install -r requirements.txt`.
 Configure the public reader's `APP_DATABASE_URL` in the ignored `app/.env` as
 described in [app setup](app/README.md). Run `python -m streamlit run app/streamlit_app.py`
 and open the local URL printed in the terminal.
 
-This repository is one complete AI system, built over eight weeks: a real API, synced on a schedule into a
-PostgreSQL database, shown on a public website, with a chatbot and an agent that answer and act from your
-own data. You build it with an AI coding agent, and you read and verify everything it writes.
+For a new database, follow the [installation order through migration 019](docs/schema.md#installation-order-for-an-empty-database). The [current data dictionary](docs/data_dictionary.md#current-storage-verified-december-7-2026) identifies where reading notes, published assessments and proposal decisions are stored.
+
+GitHub Actions discovers papers through OpenAlex and stores them in Supabase. The owner reviews proposed AI assessments in Admin View. Approval publishes the assessment to the library. Signed-in users can ask the chatbot questions grounded in library queries.
 
 ---
 
@@ -71,7 +71,9 @@ every command before you approve it, and keep auto-approve off.
 | Google sign-in client and cookie secret | `.streamlit/secrets.toml` | secret file | no |
 | `AGENT_DATABASE_URL` | `.env` | environment setting | no |
 | LLM key, `APP_PASSWORD` | `.env` | environment setting | no |
-| Data API key | `.env` | no | Actions secret |
+| `CHATBOT_DATABASE_URL` (`app_reader`) | `app/.env` | chatbot queries and owner proposal review | no |
+| `MANUAL_SYNC_DATABASE_URL` (`manual_sync`) | `app/.env` | owner intake and removal | no |
+| `OPENALEX_API_KEY` | `.env` for ingestion and `app/.env` for manual discovery | owner discovery | Actions secret |
 
 `.env.example` lists the names only. If a secret ever leaks, revoke or rotate it first, then tell the instructor.
 
@@ -79,12 +81,14 @@ every command before you approve it, and keep auto-approve off.
 
 ## Deploying on Render (Week 4)
 
-1. Claim your free domain through the GitHub Student Developer Pack.
+I deploy the live AI Research Discovery website on Render from the `main` branch of this repository.
+
+1. Use the Render service address or configure a custom domain.
 2. In Render, choose **New &gt; Blueprint**, pick this repository, and enter each secret when asked.
    (`render.yaml` describes the service.) Or create a **Web Service** by hand with:
    - Build command: `pip install -r requirements.txt`
    - Start command: `streamlit run app/streamlit_app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true`
-   - Set `PYTHON_VERSION=3.12.4`, both website database URLs and the notebook owner ID. Configure the Google secret file as described in [app setup](app/README.md).
+   - Set `PYTHON_VERSION=3.12.4`, the service settings listed above, including the notebook owner ID. Configure the Google secret file as described in [app setup](app/README.md).
 3. Under **Settings &gt; Custom Domains**, add your domain, then add the DNS records Render shows you at your
    registrar. Ask your agent to explain each record before you add it. HTTPS turns on automatically.
 4. Free services sleep when idle and take about a minute to wake. Say so on your site.
@@ -132,9 +136,9 @@ statement and broader service terms need reconciliation before public display; m
 access does not authorize redistributing articles. Personal notes must remain private.
 These limitations are documented in the [data dictionary](docs/data_dictionary.md).
 
-## How to run this project
+## Historical Milestone 2 load and verification
 
-The [database design](docs/schema.md) defines five tables: works, authorships,
+The original [database design](docs/schema.md) used five core tables: works, authorships,
 reading_notes, work_assessments, and work_connections.
 It supports uploads, multiple editable notes, one current user assessment per work,
 AI assessment history, and multiple category choices with user overrides.
@@ -152,7 +156,7 @@ The loader imports works and author credits, plus an approved private assessment
 when supplied with `--assessments`. It does not generate assessments or invent personal
 notes or generate work connections. Saved suggestions can be imported with
 `--connections`. See [load instructions](ingest/README.md) for batch commands.
-The database contains 570 works (504 OpenAlex and 66 manual references), 1,520
+The November 8, 2026 verification recorded 570 works (504 OpenAlex and 66 manual references), 1,520
 author credits, 481 abstract-only AI assessments, 65 excerpt-based AI assessments
 (63 course cases, one reading-list summary, and one consultancy article), 11 user reading-status rows,
 and 18 personal notes. Within the original 504 works, 23 have missing

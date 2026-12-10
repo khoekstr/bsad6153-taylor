@@ -2,7 +2,7 @@
 
 ## Scheduled sync
 
-The workflow runs Mondays and Thursdays at 08:15 UTC. Each discovery run can add up to five eligible papers and refresh metadata on existing OpenAlex matches. Run `python ingest/sync.py --dry-run` to preview changes and `python scripts/status.py` to check the last completed run. A preview keeps an audit row and rolls back library changes.
+The workflow runs Mondays and Thursdays at 08:15 America/Chicago. Each discovery run can add up to five eligible papers and refresh metadata on existing OpenAlex matches. Run `python ingest/sync.py --dry-run` to preview changes and `python scripts/status.py` to check the last completed run. A preview keeps an audit row and rolls back library changes.
 
 Edit [search_preferences.json](search_preferences.json) for the active topics and limits. Lower priority numbers run first. The fetcher sends general topic queries to OpenAlex and keeps personal notes private.
 
@@ -130,8 +130,7 @@ For the private assessment batches, use each batch's stable path on reruns:
 .\.venv\Scripts\python.exe ingest/load.py --assessments C:/BSAD6153/planning/assessments/remaining_assessments.json
 ```
 
-Only for the FIRST setup of an empty database, add `--init-schema`. It refuses existing
-public tables and never drops them. Schema creation commits separately; data loading
+For an empty database, `--init-schema` installs the current schema through migration 019. The loader refuses to initialize a database with existing public tables. Follow the [role setup steps](../docs/schema.md#installation-order-for-an-empty-database) before using the app. Schema creation commits separately; data loading
 uses one transaction so a failure cannot leave half a batch loaded. Do not use
 `--init-schema` for the duplicate-check run.
 

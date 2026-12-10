@@ -11,6 +11,8 @@ How you prove your system gives correct answers.
 
 Reference answers are SQL, not fixed values, because your data keeps syncing.
 
+New chatbot evaluations include `trace_version=2`. The `tool_calls` column stores each attempt separately, with ordered lookups, timings, outcomes and bounded result rows. The grading CSV is private because reference answers can contain personal notes. For an export of an individual chat lookup sequence with IDs and measurements, use **Download trace** in the signed-in chatbot. Historical evaluation files retain their original trace format.
+
 ## Part F: implemented November 14, 2026
 
 The agreed set has 15 questions: 12 live SQL references and three `should_decline`

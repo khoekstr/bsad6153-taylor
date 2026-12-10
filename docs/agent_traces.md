@@ -5,7 +5,7 @@ I tested three workflows in the live Admin View on December 5, 2026.
 | Test | Live retest result |
 |---|---|
 | 1. Assess an article with no identifiable AI connection | Passed — two subsequent relevance-decline tests confirmed the feedback popup and zero assessments saved. |
-| 2. Permanently remove an article | Passed for single-article removal |
+| 2. Permanently remove an article | Passed for single-article removal and, in the Part E retest, two articles in one confirmation |
 | 3. Retrieve articles from OpenAlex | Passed for manual sync |
 
 ## Test 1 — Assess an article with no identifiable AI connection

@@ -1,13 +1,15 @@
 -- Part E. Run as app_reader in a REPEATABLE READ, READ ONLY transaction.
 -- SET LOCAL TIME ZONE 'America/Chicago'; record transaction_timestamp() with results.
--- QC01: row counts (the seven application tables).
+-- QC01: tables visible to the course reader. Private note history is owner-only.
 SELECT 'works' AS table_name, count(*) AS rows FROM works
 UNION ALL SELECT 'authorships',count(*) FROM authorships
 UNION ALL SELECT 'reading_notes',count(*) FROM reading_notes
 UNION ALL SELECT 'work_assessments',count(*) FROM work_assessments
 UNION ALL SELECT 'work_connections',count(*) FROM work_connections
 UNION ALL SELECT 'sync_state',count(*) FROM sync_state
-UNION ALL SELECT 'sync_runs',count(*) FROM sync_runs;
+UNION ALL SELECT 'sync_runs',count(*) FROM sync_runs
+UNION ALL SELECT 'agent_runs',count(*) FROM agent_runs
+UNION ALL SELECT 'agent_proposals',count(*) FROM agent_proposals;
 
 -- QC02: important missing fields; blank text counts as missing.
 SELECT field, count(*) AS denominator, count(*) FILTER(WHERE missing) AS missing,
@@ -57,7 +59,9 @@ UNION ALL SELECT 'negative_sync_counts',count(*) FROM sync_runs WHERE least(reco
 
 -- QC06: orphans and optional author coverage.
 SELECT 'authorship_orphans' AS check_name,count(*) AS flagged FROM authorships c LEFT JOIN works p USING(work_id) WHERE p.work_id IS NULL
-UNION ALL SELECT 'note_orphans',count(*) FROM reading_notes c LEFT JOIN works p USING(work_id) WHERE p.work_id IS NULL
+UNION ALL SELECT 'note_orphans',count(*) FROM reading_notes c LEFT JOIN works p USING(work_id) WHERE c.work_id IS NOT NULL AND p.work_id IS NULL
+UNION ALL SELECT 'standalone_notes',count(*) FROM reading_notes WHERE work_id IS NULL
+UNION ALL SELECT 'proposals_without_run',count(*) FROM agent_proposals c LEFT JOIN agent_runs r USING(run_id) WHERE r.run_id IS NULL
 UNION ALL SELECT 'assessment_orphans',count(*) FROM work_assessments c LEFT JOIN works p USING(work_id) WHERE p.work_id IS NULL
 UNION ALL SELECT 'connection_from_orphans',count(*) FROM work_connections c LEFT JOIN works p ON p.work_id=c.from_work_id WHERE p.work_id IS NULL
 UNION ALL SELECT 'connection_to_orphans',count(*) FROM work_connections c LEFT JOIN works p ON p.work_id=c.to_work_id WHERE p.work_id IS NULL
