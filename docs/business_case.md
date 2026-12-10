@@ -74,7 +74,7 @@ In this small comparison I chose faster and felt more confident. I found a paper
 | Data access | Yellow | Yellow | Yellow | OpenAlex works, and other source coverage is limited. |
 | Data understanding | Yellow | Yellow | Yellow | Joshua was unsure what the score meant. |
 | Freshness and monitoring | Yellow | Green | Green | A live trace records the last successful check, and chat warns when the library is stale. |
-| Grounding | Yellow | Yellow | Yellow | Chat cites the records it looks up. Its unread claim exceeded those records, and the reading-activity retest is pending. |
+| Grounding | Yellow | Yellow | Yellow | Chat cites the records it looks up. Its unread claim exceeded those records. |
 | Bounded autonomy | Yellow | Green | Green | Database denied writer approval and deletion. |
 | Evaluation | Yellow | Green | Green | I graded two chat runs, and the M6 report scores the agent tasks. |
 | Measured value and cost | Yellow | Yellow | Yellow | I measured time and spend. I’m still unsure whether chat or the agent improved my choices. |
