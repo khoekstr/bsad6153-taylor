@@ -81,17 +81,16 @@ every command before you approve it, and keep auto-approve off.
 
 ## Deploying on Render (Week 4)
 
-I deploy the live AI Research Discovery website on Render from the `main` branch of this repository.
+I deploy AI Research Discovery on Render from the `main` branch of this repository. I connected my custom domain, `karataylor.live`, to the Render web service using **Settings → Custom Domains**.
 
-1. Use the Render service address or configure a custom domain.
-2. In Render, choose **New &gt; Blueprint**, pick this repository, and enter each secret when asked.
-   (`render.yaml` describes the service.) Or create a **Web Service** by hand with:
-   - Build command: `pip install -r requirements.txt`
-   - Start command: `streamlit run app/streamlit_app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true`
-   - Set `PYTHON_VERSION=3.12.4`, the service settings listed above, including the notebook owner ID. Configure the Google secret file as described in [app setup](app/README.md).
-3. Under **Settings &gt; Custom Domains**, add your domain, then add the DNS records Render shows you at your
-   registrar. Ask your agent to explain each record before you add it. HTTPS turns on automatically.
-4. Free services sleep when idle and take about a minute to wake. Say so on your site.
+Name.com hosts the DNS for `karataylor.live`. The root domain and the `www` address point to Render through these records:
+
+| Name | Type | Value |
+| --- | --- | --- |
+| `@` (root) | A | `216.24.57.1` |
+| `www` | CNAME | `bsad6153-taylor.onrender.com` |
+
+I verified that the site responds at [https://karataylor.live](https://karataylor.live) over HTTPS. The [Render configuration](render.yaml) records the build and start commands. The [app setup guide](app/README.md) covers the database and sign-in settings.
 
 ---
 
