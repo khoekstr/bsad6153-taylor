@@ -6,13 +6,6 @@
 
 GitHub Actions discovers papers through OpenAlex and stores them in Supabase. The owner reviews proposed AI assessments in Admin View. Approval publishes the assessment to the library. Signed-in users can ask the chatbot questions grounded in library queries.
 
-## Milestones 5–8
-
-- **5 · Database-grounded chatbot.** I tested the chatbot against 15 questions about the library. It earned 5.5/15 points, including credit for correctly declining questions the data could not answer. [Chatbot rules](docs/chatbot_rules.md) · [Evaluation](docs/eval_m5.md)
-- **6 · Agent and evaluation.** The agent drafts reading assessments for me to approve or reject. Four of five evaluated agent runs passed. On the same 15 questions, the chatbot earned 5/15 points. [Agent design](docs/agent_design.md) · [Evaluation results](docs/eval_report.md)
-- **7 · Governance and user testing.** I documented who can read private notes, run the agent and publish an assessment. In a first-time user test, my classmate found the Admin page but needed me to rephrase the task before selecting an article for assessment. [Permissions matrix](docs/implementation_brief.md#part-a-permissions-matrix) · [User test](docs/user_test.md)
-- **8 · Final business case.** My median time to choose what to read or watch was 6 minutes across four baseline decisions and 1 minute across six reading decisions on the site. I recommended continuing the Explore pilot, reviewing agent drafts myself and holding off on wider chatbot access. [Usage log](docs/usage_log.md) · [Business case](docs/business_case.md)
-
 ---
 
 ## Setting up your computer (Week 1 Setup)
@@ -134,14 +127,16 @@ statement and broader service terms need reconciliation before public display; m
 access does not authorize redistributing articles. Personal notes must remain private.
 These limitations are documented in the [data dictionary](docs/data_dictionary.md).
 
-## Historical Milestone 2 load and verification
+## Milestone results (2–8)
+
+### Milestone 2 · Original database load and verification
 
 The original [database design](docs/schema.md) used five core tables: works, authorships,
 reading_notes, work_assessments, and work_connections.
 It supports uploads, multiple editable notes, one current user assessment per work,
 AI assessment history, and multiple category choices with user overrides.
 
-To validate the existing reviewed OpenAlex selection without connecting to a database:
+The historical steps below describe the Milestone 2 load. For a new installation today, see [How to run this project](#how-to-run-this-project). To validate the reviewed OpenAlex selection from that milestone without connecting to a database:
 
 ```powershell
 .\.venv\Scripts\python.exe ingest/load.py --dry-run
@@ -168,15 +163,35 @@ comparisons, including all eight weekly success/failure pairs. Suggestions are
 usable immediately without user approval. Course assessments use the supplied
 brief summaries, not independently reviewed linked articles.
 
-## Milestone 3 · Library sync
+### Milestone 3 · Scheduled library sync
 
-The `Library sync` workflow on `main` is scheduled for Mondays and Thursdays at 8:15 a.m. Chicago time. Each discovery run can add up to five OpenAlex papers. After one successful discovery, the daily guard skips further discovery runs that UTC day. New papers enter the assessment queue for owner review. [Workflow](.github/workflows/sync.yml) · [Sync details](ingest/README.md#scheduled-sync)
-
-The public app warns when more than four days have passed since the last successful discovery. To check the last successful discovery, the last change to the collection and the seven-day counts, run `python scripts/status.py` locally as `app_reader`.
+I set up scheduled OpenAlex discovery and recorded the results of the four-day trial. The current schedule and manual run instructions are under [Library sync](#library-sync).
 
 For the original November 13–16 trial, see the [Milestone 3 README](https://github.com/khoekstr/bsad6153-taylor/blob/2575c017d8961f7d7fd46a840008b8ac0726a12a/README.md#milestone-3-four-day-sync-trial) and the [recorded sync tests](docs/sync_tests.md).
 
+### Milestone 4 · Public website and peer review
+
+I launched the public library on Render and connected `karataylor.live`. The deployed `library_web_reader` credential successfully read a public title. PostgreSQL denied the attempted update. [Render deployment](#deploying-on-render-week-4) · [Public reader test](docs/app_verification.md#public-reader-write-test) · [Peer review](docs/peer_review.md)
+
+### Milestone 5 · Database-grounded chatbot
+
+I tested the chatbot against 15 questions about the library. It earned 5.5/15 points, including credit for correctly declining questions the data could not answer. [Chatbot rules](docs/chatbot_rules.md) · [Evaluation](docs/eval_m5.md)
+
+### Milestone 6 · Agent and evaluation
+
+The agent drafts reading assessments for me to approve or reject. Four of five evaluated agent runs passed. On the same 15 questions, the chatbot earned 5/15 points. [Agent design](docs/agent_design.md) · [Evaluation results](docs/eval_report.md)
+
+### Milestone 7 · Governance and user testing
+
+I documented who can read private notes, run the agent and publish an assessment. In a first-time user test, my classmate found the Admin page but needed me to rephrase the task before selecting an article for assessment. [Permissions matrix](docs/implementation_brief.md#part-a-permissions-matrix) · [User test](docs/user_test.md)
+
+### Milestone 8 · Final business case
+
+My median time to choose what to read or watch was 6 minutes across four baseline decisions and 1 minute across six reading decisions on the site. I recommended continuing the Explore pilot, reviewing agent drafts myself and holding off on wider chatbot access. [Usage log](docs/usage_log.md) · [Business case](docs/business_case.md)
+
 ## How to run this project
+
+### Local website
 
 To run the app locally against the configured library database, open a terminal in the repository root, activate your Python 3.12
 virtual environment, and run `python -m pip install -r requirements.txt`.
@@ -185,6 +200,20 @@ described in [app setup](app/README.md). Run `python -m streamlit run app/stream
 and open the local URL printed in the terminal.
 
 For a new database, follow the [installation order through migration 019](docs/schema.md#installation-order-for-an-empty-database). The [current data dictionary](docs/data_dictionary.md#current-storage-verified-december-7-2026) identifies where reading notes, published assessments and proposal decisions are stored.
+
+### Library sync
+
+The `Library sync` workflow on `main` is scheduled for Mondays and Thursdays at 8:15 a.m. Chicago time. Each discovery run can add up to five OpenAlex papers. After one successful discovery, the daily guard skips further discovery runs that UTC day. New papers enter the assessment queue for owner review. [Workflow](.github/workflows/sync.yml) · [Sync details](ingest/README.md#scheduled-sync)
+
+The public app warns when more than four days have passed since the last successful discovery. To check the last successful discovery, the last change to the collection and the seven-day counts, run `python scripts/status.py` locally as `app_reader`.
+
+To start a manual run, choose **Actions → Library sync → Run workflow** in GitHub and select `main`. Select `dry_run` to preview changes. A preview retains an audit row and rolls back library changes.
+
+### Evaluations
+
+From the repository root, run `python evals/check_reference.py --validate-only` to validate the question file offline. For the live reference checks, configure the root `.env` with `APP_DATABASE_URL` as `app_reader` and run `python evals/check_reference.py`. [Reference checks](evals/README.md#running-the-checker)
+
+With the local chatbot credentials configured, run `python -m evals.run_evals --output data/evals/chatbot-review.csv` to evaluate the chatbot. This uses the model API and saves results in the ignored `data/evals/` folder. Choose a new filename for each run. [Chatbot setup](app/README.md#chat-assessment-review-and-manual-discovery) · [Grading and results](docs/eval_m5.md)
 
 ## Credits
 
