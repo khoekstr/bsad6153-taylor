@@ -4,15 +4,14 @@
 **My decision:** What AI material should I read or watch next, given my available time, learning interests, and what I have already consumed?
 **Website:** [AI Research Discovery](https://karataylor.live)
 
-To run the app locally against the configured library database, open a terminal in the repository root, activate your Python 3.12
-virtual environment, and run `python -m pip install -r requirements.txt`.
-Configure the public reader's `APP_DATABASE_URL` in the ignored `app/.env` as
-described in [app setup](app/README.md). Run `python -m streamlit run app/streamlit_app.py`
-and open the local URL printed in the terminal.
-
-For a new database, follow the [installation order through migration 019](docs/schema.md#installation-order-for-an-empty-database). The [current data dictionary](docs/data_dictionary.md#current-storage-verified-december-7-2026) identifies where reading notes, published assessments and proposal decisions are stored.
-
 GitHub Actions discovers papers through OpenAlex and stores them in Supabase. The owner reviews proposed AI assessments in Admin View. Approval publishes the assessment to the library. Signed-in users can ask the chatbot questions grounded in library queries.
+
+## Milestones 5–8
+
+- **5 · Database-grounded chatbot.** I tested the chatbot against 15 questions about the library. It earned 5.5/15 points, including credit for correctly declining questions the data could not answer. [Chatbot rules](docs/chatbot_rules.md) · [Evaluation](docs/eval_m5.md)
+- **6 · Agent and evaluation.** The agent drafts reading assessments for me to approve or reject. Four of five evaluated agent runs passed. On the same 15 questions, the chatbot earned 5/15 points. [Agent design](docs/agent_design.md) · [Evaluation results](docs/eval_report.md)
+- **7 · Governance and user testing.** I documented who can read private notes, run the agent and publish an assessment. In a first-time user test, my classmate found the Admin page but needed me to rephrase the task before selecting an article for assessment. [Permissions matrix](docs/implementation_brief.md#part-a-permissions-matrix) · [User test](docs/user_test.md)
+- **8 · Final business case.** My median time to choose what to read or watch was 6 minutes across four baseline decisions and 1 minute across six reading decisions on the site. I recommended continuing the Explore pilot, reviewing agent drafts myself and holding off on wider chatbot access. [Usage log](docs/usage_log.md) · [Business case](docs/business_case.md)
 
 ---
 
@@ -169,89 +168,27 @@ comparisons, including all eight weekly success/failure pairs. Suggestions are
 usable immediately without user approval. Course assessments use the supplied
 brief summaries, not independently reviewed linked articles.
 
+## Milestone 3 · Library sync
+
+The `Library sync` workflow on `main` is scheduled for Mondays and Thursdays at 8:15 a.m. Chicago time. Each discovery run can add up to five OpenAlex papers. After one successful discovery, the daily guard skips further discovery runs that UTC day. New papers enter the assessment queue for owner review. [Workflow](.github/workflows/sync.yml) · [Sync details](ingest/README.md#scheduled-sync)
+
+The public app warns when more than four days have passed since the last successful discovery. To check the last successful discovery, the last change to the collection and the seven-day counts, run `python scripts/status.py` locally as `app_reader`.
+
+For the original November 13–16 trial, see the [Milestone 3 README](https://github.com/khoekstr/bsad6153-taylor/blob/2575c017d8961f7d7fd46a840008b8ac0726a12a/README.md#milestone-3-four-day-sync-trial) and the [recorded sync tests](docs/sync_tests.md).
+
+## How to run this project
+
+To run the app locally against the configured library database, open a terminal in the repository root, activate your Python 3.12
+virtual environment, and run `python -m pip install -r requirements.txt`.
+Configure the public reader's `APP_DATABASE_URL` in the ignored `app/.env` as
+described in [app setup](app/README.md). Run `python -m streamlit run app/streamlit_app.py`
+and open the local URL printed in the terminal.
+
+For a new database, follow the [installation order through migration 019](docs/schema.md#installation-order-for-an-empty-database). The [current data dictionary](docs/data_dictionary.md#current-storage-verified-december-7-2026) identifies where reading notes, published assessments and proposal decisions are stored.
+
 ## Credits
 
 Scholarly metadata comes from [OpenAlex](https://openalex.org/), which releases its
 dataset under [CC0](https://help.openalex.org/data/how-its-built/). The site links
 to original publications for authors' text and labels its own AI summaries and
-interest scores. Public browsing uses saved assessments. Any Milestone 5 chatbot
-or agent that spends LLM credit must require sign-in before making model calls.
-
-
-## Ongoing collection updates
-
-The updated `Library sync` workflow is configured for **Monday and Thursday at
-08:15 America/Chicago**, using `15 8 * * 1,4` with the IANA timezone setting.
-This keeps the same local time across daylight saving changes. The minute was
-chosen away from the start of the hour to reduce exposure to busy trigger times.
-The schedule becomes active after these changes reach the default branch, `main`.
-
-`scripts/schedule_window.py` permits scheduled and explicit manual runs on main.
-The expired November date gate has been removed. Cron owns the cadence, so a
-delayed scheduled event can still run. The daily completion guard, five-paper
-limit, bounded requests, transaction safety, and separate AI assessment workflow
-continue to apply. A successful twice-weekly schedule can add up to ten papers
-per week. Manual runs can add more on other days.
-
-The public app warns after more than four days without a completed successful
-live discovery. This is a monitoring threshold. The curated library has no finite
-worst-case guarantee of new-paper coverage or current metadata for every stored
-paper. Previews, same-day skips, and targeted maintenance do not advance discovery
-freshness. AI assessments and personal feedback updates remain separate.
-
-For the public app, run `streamlit run app/streamlit_app.py` from this folder.
-Public SELECT results use a 15-minute `st.cache_data` TTL, shorter than the
-three/four-day update gaps. This balances timely changes with repeated database
-load. Kara can sign in with Google to save private notes, quotations, references,
-and reading progress. Saving a note never triggers a recommendation update.
-The website uses separate public and notebook database logins. See the
-[app setup and verification instructions](app/README.md).
-
-GitHub's scheduling behavior and timezone syntax were checked against the
-[official workflow documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onschedule)
-and [schedule event documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
-
-## Milestone 3: four-day sync trial (historical)
-
-The original `Library sync` workflow requested runs twice daily at
-**08:00 and 14:00 America/Chicago (14:00 and 20:00 UTC), November 13-16, 2026**.
-The afternoon run provides a second opportunity if the morning trigger is missed
-or its sync fails. The existing daily guard permits only one completed discovery
-per UTC day: after a successful morning discovery, the afternoon run records
-`already_completed_today` with zero additions or updates. This preserves the
-limit of five new papers per day for this small personal reading library.
-The maximum is 20 scheduled additions plus at most five from the manual setup run.
-Existing articles, notes, and assessments are not automatically refreshed.
-
-The year/date guard in `scripts/schedule_window.py` prevents scheduled data pulls
-outside that four-day window, including future November cron occurrences. This
-is a finite trial, not an ongoing freshness guarantee. GitHub can delay or drop
-scheduled events; eight planned trigger times span 78 hours, allowing evidence of at least
-three successful scheduled runs spanning 48 hours. Verify actual times, not just
-planned dates. Failed or missed runs are not automatically extended past the trial.
-
-Repository Actions secrets `DATABASE_URL` (Supabase Session pooler, owner) and
-`OPENALEX_API_KEY` enter only the sync step's environment. No secret values are
-stored in the workflow. APP_DATABASE_URL is not required by the scheduled writer.
-No AI API key is configured: collected papers remain assessment-pending and no
-AI assessment charges are incurred by this workflow.
-
-Use Actions -> Library sync -> Run workflow -> main for an explicit manual run.
-Leave dry_run false to save the new papers; true previews them and retains only
-the audit row. Scheduled events always use `--trigger schedule`; manual starts
-use `--trigger manual`. Manual runs do not satisfy the scheduled-run requirement.
-The workflow runs offline tests before using credentials. Failed or partial syncs
-exit nonzero and show a failed job; email delivery depends on GitHub notification
-settings. Raw downloads and personal data are not uploaded as workflow artifacts.
-
-Both scheduled and manual syncs run only from main. Branch pushes to
-milestone-3-sync run secretless validation only. GitHub requires the workflow on
-the default branch before workflow_dispatch can run: validate the branch, merge
-PR 1, then verify a manual main run before the schedule begins. This resolves the
-assignment's conflicting instruction to manually dispatch before the first merge.
-
-Run `python scripts/status.py` locally as app_reader for the last successful
-live discovery, last committed work change, and seven-day counts. See
-[run-history definitions](docs/schema.md#sync-run-fields-and-outcomes), [sync behavior](ingest/README.md#scheduled-sync),
-and [search controls](ingest/README.md#scheduled-sync). Parts E-H and the student's
-final review will be a separate milestone-3 pull request.
+interest scores. Public browsing uses saved assessments. Anyone can browse the library. The owner or instructor must sign in to use the chatbot, and only the owner can run the assessment agent.

@@ -10,8 +10,8 @@ Your project's written evidence. Each file is described on its week's Canvas pag
 | 4 | `app_spec.md`, `code_tour.md`, `app_verification.md`, `peer_review.md`, `usage_log.md` (template provided) |
 | 5 | `chatbot_rules.md`, `eval_m5.md` |
 | 6 | `agent_design.md`, `agent_traces.md`, `eval_report.md`, `red_team.md`, `m6_local_review.md` |
-
-Upcoming deliverables include the 7.3 governance revision to the implementation brief and `user_test.md`, followed by the 8.1 `business_case.md`.
+| 7 | [Governance review and permissions matrix](implementation_brief.md#7-governance-and-user-test-review-73), [first-time user test](user_test.md) |
+| 8 | [Final business case](business_case.md) |
 
 Logs are research data: record entries when things happen, and never invent or adjust them.
 
