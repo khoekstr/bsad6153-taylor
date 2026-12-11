@@ -46,3 +46,13 @@ SELECT
 FROM public_collection
 CROSS JOIN bounds;
 ```
+
+## Public reader write test
+
+Checked 2026-12-11 15:30 UTC using `APP_DATABASE_URL` from the Render service environment. Both the login and current role were `library_web_reader`. Reading a public title succeeded.
+
+```sql
+UPDATE public.works SET title = title WHERE false;
+```
+
+PostgreSQL returned `permission denied for table works` (SQLSTATE `42501`). The transaction allowed writes so the error tests the role's grants. The statement targeted zero rows and the transaction was rolled back.

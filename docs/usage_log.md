@@ -3,6 +3,8 @@
 Every time you use your own website for your real decision, add a row, using the same columns as
 your baseline log plus two more. Time yourself again so you can compare with your baseline.
 
+Across four reading or watching decisions in my [baseline log](baseline_log.md), my median decision time was 6 minutes. Across six reading decisions using the site, my median was 1 minute. That was 5 minutes faster at the median. The [business case](business_case.md#8-my-measured-verdict) shows which decisions I compared.
+
 |Date|What I was deciding|What I used on the site (views / chatbot / agent)|Time (min)|Did it help? Why or why not?|What I wished I knew|Confidence (1–5)|
 |-|-|-|-|-|-|-|
 |11/25|what to read|Signed in, in Discover mode|10|It helped me find an article, but when i started to read it, it had nothing to do with AI. So was actually a complete waste of time, other than finding an error in the website.|There was a flaw in the AI logic.  On the first 500 pulls, the AI check relevance before pulling in articles.  I didn't realize that with the syncs it stopped doing that.  So any article added at the sync may not be useable, even though AI gave a useability rating!?! Apparently when there weren't 5 related articles, AI just fell back on letting anything in. :(|1|
